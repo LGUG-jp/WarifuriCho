@@ -115,8 +115,8 @@ async function commit(cb, message, after = null, viewId = '', undo = false) {
   try {
     // 編集対象は常にコピーから ID で取り直す。失敗時もフォームの元データを変更しない。
     db = structuredClone(old);
-    cb();
     if (!demo) db.day = today();
+    cb();
     validated(db);
     if (new Blob([JSON.stringify(db)]).size > LIMIT)
       throw Error('台帳が24MBを超えます。現在の台帳をバックアップしてください。');

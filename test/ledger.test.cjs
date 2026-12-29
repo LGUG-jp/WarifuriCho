@@ -15,7 +15,7 @@ async function until(condition, msg) {
   }
   assert.fail(msg);
 }
-async function start(t, idb = new IDBFactory()) {
+async function start(t, idb = new IDBFactory(), nowFn = null) {
   const errors = [];
   let exported;
   const vc = new VirtualConsole();
@@ -41,6 +41,7 @@ async function start(t, idb = new IDBFactory()) {
       };
       w.URL.revokeObjectURL = () => {};
       w.HTMLAnchorElement.prototype.click = () => {};
+      if (nowFn) w.Date.now = () => nowFn();
     },
   });
   const w = instance.window,
@@ -489,4 +490,63 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   await x.submit();
   const ledger = await x.download();
   assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
+});
+
+test('日またぎ直後の確定で完了日と対応履歴に翌日の日付が記録される', async (t) => {
+  let now = Date.parse('2026-06-16T14:59:00Z'); // 2026-06-16 23:59 JST
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('new');
+  x.fill('title', '日またぎテスト');
+  x.click('inlineMember');
+  x.fill('inlineName', '職員A');
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  x.click('log');
+  x.click('newstate', 'done');
+  now = Date.parse('2026-06-16T15:01:00Z'); // 2026-06-17 00:01 JST
+  await x.submit();
+  const data = await x.download();
+  assert.equal(data.day, '2026-06-17');
+  assert.equal(data.tasks[0].closed, '2026-06-17');
+  assert.equal(data.tasks[0].history.at(-1).date, '2026-06-17');
+});
+
+test('モーダル内のボタン操作でエラー表示が消え、日程削除キャンセルで案件詳細へ戻れる', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('log', 't5');
+  x.click('newstate', 'wait');
+  await x.submit();
+  assert.equal(x.byId('error').hidden, false);
+  x.click('newstate', 'done');
+  assert.equal(x.byId('error').hidden, true);
+  assert.equal(x.byId('dialog').dataset.dirty, 'yes');
+  x.click('close');
+
+  x.click('detail', 't2');
+  x.click('event', 'e0');
+  x.click('deleteevent', 'e0');
+  x.click('back');
+  assert.match(x.byId('modtitle').textContent, /重要日程の詳細・編集/);
+  x.click('back');
+  assert.match(x.byId('modtitle').textContent, /案件詳細/);
+});
+
+test('依頼編集の未割当切替で状態が保持され、職員管理の目安点空欄が0に書き換わらない', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't4');
+  x.click('edit', 't4');
+  assert.equal(x.byId('state').value, 'wait');
+  x.click('pickowner', '');
+  assert.equal(x.byId('state').value, 'none');
+  x.click('pickowner', 'u3');
+  assert.equal(x.byId('state').value, 'wait');
+  x.click('close');
+
+  x.click('settings');
+  x.click('team');
+  x.fill('memberCap0', '');
+  x.click('addmember');
+  assert.equal(x.byId('memberCap0').value, '');
 });
