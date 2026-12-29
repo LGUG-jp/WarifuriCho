@@ -597,6 +597,7 @@ test('依頼編集の未割当切替で状態が保持され、職員管理の�
   x.fill('memberCap0', '');
   x.click('addmember');
   assert.equal(x.byId('memberCap0').value, '');
+});
 
 test('ボール別表示の3条件とfocus-visible肯定検査・コントラスト比4.5以上を満たす', async (t) => {
   const x = await start(t);
