@@ -15,7 +15,7 @@ async function until(condition, msg) {
   }
   assert.fail(msg);
 }
-async function start(t, idb = new IDBFactory()) {
+async function start(t, idb = new IDBFactory(), nowFn = null) {
   const errors = [];
   let exported;
   const vc = new VirtualConsole();
@@ -41,6 +41,7 @@ async function start(t, idb = new IDBFactory()) {
       };
       w.URL.revokeObjectURL = () => {};
       w.HTMLAnchorElement.prototype.click = () => {};
+      if (nowFn) w.Date.now = () => nowFn();
     },
   });
   const w = instance.window,
@@ -489,4 +490,111 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   await x.submit();
   const ledger = await x.download();
   assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
+});
+
+test('日またぎ直後の確定・取消で当日を維持し、サンプルの任意基準日と取消も維持する', async (t) => {
+  let now = Date.parse('2026-06-16T14:59:00Z'); // 2026-06-16 23:59 JST
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('new');
+  x.fill('title', '日またぎテスト');
+  x.click('inlineMember');
+  x.fill('inlineName', '職員A');
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  x.click('log');
+  x.click('newstate', 'done');
+  now = Date.parse('2026-06-16T15:01:00Z'); // 2026-06-17 00:01 JST
+  await x.submit();
+  const saved = await start(t, x.idb, () => now);
+  const afterDone = await saved.download();
+  assert.equal(afterDone.day, '2026-06-17');
+  assert.equal(afterDone.tasks[0].closed, '2026-06-17');
+  assert.equal(afterDone.tasks[0].history.at(-1).date, '2026-06-17');
+
+  // 翌日の確定直後に元に戻しても保存日が前日に戻らない
+  x.click('undo');
+  await x.idle();
+  const afterUndo = await x.download();
+  assert.equal(afterUndo.day, '2026-06-17');
+  assert.equal(afterUndo.tasks[0].state, 'work');
+
+  // サンプルモードでは任意基準日と取消を維持する
+  x.click('settings');
+  x.click('sample');
+  x.click('day');
+  x.click('simday', '3');
+  await x.submit();
+  assert.match(x.view(), /2026年6月19日/);
+  x.click('undo');
+  await x.idle();
+  assert.match(x.view(), /2026年6月16日/);
+});
+
+test('日またぎ中の相対日付ボタンと自動提案は当日基準になり、手動指定は保持される', async (t) => {
+  let now = Date.parse('2026-06-16T14:59:00Z'); // 2026-06-16 23:59 JST
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('new');
+  x.fill('title', '日またぎ相対日付');
+  x.click('inlineMember');
+  x.fill('inlineName', '職員B');
+  // 00:01 JST (2026-06-17) に切り替わってから「今日」を押す
+  now = Date.parse('2026-06-16T15:01:00Z');
+  x.click('chooseDate', 'due:0');
+  assert.equal(x.byId('due').value, '2026-06-17');
+  assert.equal(x.byId('check').value, '2026-06-17');
+  // 手動指定は期限を変えても勝手に書き換えない
+  x.fill('due', '2026-06-22');
+  x.fill('check', '2026-06-20');
+  x.fill('due', '2026-06-24');
+  assert.equal(x.byId('check').value, '2026-06-20');
+  await x.submit();
+
+  // フォロー記録ダイアログで翌日に「明日」を押すと翌日基準+1日になる
+  now = Date.parse('2026-06-17T14:59:00Z'); // 2026-06-17 23:59 JST
+  x.click('nav', 'list');
+  x.click('detail');
+  x.click('log');
+  now = Date.parse('2026-06-17T15:01:00Z'); // 2026-06-18 00:01 JST
+  x.click('chooseDate', 'check:1');
+  assert.equal(x.byId('check').value, '2026-06-19');
+});
+
+test('モーダル内のボタン操作でエラー表示が消え、日程削除キャンセルで案件詳細へ戻れる', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('log', 't5');
+  x.click('newstate', 'wait');
+  await x.submit();
+  assert.equal(x.byId('error').hidden, false);
+  x.click('newstate', 'done');
+  assert.equal(x.byId('error').hidden, true);
+  assert.equal(x.byId('dialog').dataset.dirty, 'yes');
+  x.click('close');
+
+  x.click('detail', 't2');
+  x.click('event', 'e0');
+  x.click('deleteevent', 'e0');
+  x.click('back');
+  assert.match(x.byId('modtitle').textContent, /重要日程の詳細・編集/);
+  x.click('back');
+  assert.match(x.byId('modtitle').textContent, /案件詳細/);
+});
+
+test('依頼編集の未割当切替で状態が保持され、職員管理の目安点空欄が0に書き換わらない', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't4');
+  x.click('edit', 't4');
+  assert.equal(x.byId('state').value, 'wait');
+  x.click('pickowner', '');
+  assert.equal(x.byId('state').value, 'none');
+  x.click('pickowner', 'u3');
+  assert.equal(x.byId('state').value, 'wait');
+  x.click('close');
+
+  x.click('settings');
+  x.click('team');
+  x.fill('memberCap0', '');
+  x.click('addmember');
+  assert.equal(x.byId('memberCap0').value, '');
 });

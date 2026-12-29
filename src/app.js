@@ -19,8 +19,25 @@ function dispatch(a, id, el) {
     return;
   }
   if (busy || !loaded) return;
-  if (modal.open && ['pickowner', 'weight', 'newstate', 'chooseDate', 'inlineMember', 'auto'].includes(a))
+  if (
+    modal.open &&
+    [
+      'pickowner',
+      'weight',
+      'newstate',
+      'chooseDate',
+      'inlineMember',
+      'auto',
+      'simday',
+      'addmember',
+      'cycleFace',
+      'archiveMember',
+      'discardMember',
+    ].includes(a)
+  ) {
     modal.dataset.dirty = 'yes';
+    if ($('error')) $('error').hidden = true;
+  }
   if (!modal.open) refreshDate();
   const inSheet = modal.open && modal.classList.contains('sheet');
   switch (a) {
@@ -87,7 +104,7 @@ function dispatch(a, id, el) {
     }
     case 'chooseDate': {
       const [key, n] = id.split(':');
-      $(key).value = n === 'x' ? '' : add(db.day, +n);
+      $(key).value = n === 'x' ? '' : add(activeDay(), +n);
       changeFn?.(key, val(key));
       break;
     }
@@ -143,16 +160,18 @@ function dispatch(a, id, el) {
       );
       break;
     }
-    case 'deleteevent':
+    case 'deleteevent': {
+      const prevBack = backView;
       confirmation(
         '重要日程を削除しますか？',
         '「' + eventBy(id).title + '」を削除します。関連案件は残ります。',
         '削除する',
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
-        () => editEvent(id),
+        () => editEvent(id, '', prevBack),
         true,
       );
       break;
+    }
     case 'help':
       help();
       break;
@@ -192,7 +211,7 @@ function dispatch(a, id, el) {
         );
       break;
     case 'undo':
-      if (undoData) commit(() => (db = undoData), '変更を取り消しました', null, '', true);
+      if (undoData) commit(() => (db = structuredClone(undoData)), '変更を取り消しました', null, '', true);
       break;
     case 'untoast':
       $('toast').hidden = true;
@@ -210,6 +229,8 @@ document.addEventListener('change', (e) => {
     x = e.target.value;
   if (k === 'importFile') return;
   if (modal.open) {
+    if ($('error')) $('error').hidden = true;
+    modal.dataset.dirty = 'yes';
     changeFn?.(k, x);
     return;
   }

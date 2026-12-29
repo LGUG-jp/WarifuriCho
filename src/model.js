@@ -55,6 +55,7 @@ function emptyLedger(day = today()) {
 }
 let db = emptyLedger(),
   demo = false;
+const activeDay = () => (demo ? db.day : today());
 const members = () => db.team.filter((u) => !u.archived);
 const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 function portrait(u) {
