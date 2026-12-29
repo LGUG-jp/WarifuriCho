@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ZlK11Ia6D/hlPleQvcCAMays+7v/oDKmqyVSWZawFoU='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xYVP/9mp55EmJCVjdsVYcQxVej95N3xYrqMHAB9UCzQ='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -13,7 +13,7 @@
   --paper: #f5f7fc;
   --ink: #1a2941;
   --sub: #55647b;
-  --muted: #66748b;
+  --muted: #5e6c82;
   --line: #e5eaf2;
   --stroke: #d8e0ed;
   --blue: #215cda;
@@ -1181,14 +1181,18 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #76849a;
+  color: #67758c;
 }
 input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);
-  outline: none !important;
+}
+input:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 .selectwrap select {
   padding-right: 38px;
@@ -3834,7 +3838,7 @@ function cases() {
     $('records').innerHTML = `<div class="lanes" style="--n:${lanes.length}">${lanes
       .map((k) => {
         const ls = list.filter((t) => t.state === k);
-        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner)}${when(t)}</span>${t.check ? `<span class="mark">${esc(t.other)}　次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
+        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner)}${when(t)}</span>${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
       })
       .join('')}</div>`;
     return;
