@@ -177,7 +177,8 @@ async function openLedger() {
     $('main').innerHTML = `<section class="panel pad stack"><h1>台帳を開けませんでした</h1>
     <p>データの上書きを防ぐため、操作を停止しました。ブラウザの保存設定、空き容量、端末の日付を確認してください。</p>
     <p class="sub">解消しない場合は新しいブラウザプロファイルで開き、設定からバックアップを復元してください。元のプロファイルは消去しないでください。</p>
-    <div class="flex wrap">${btn('reload', '再読み込み', 'btn primary', 'refresh')}${rescueData ? btn('rescue', '保存済みデータをJSONで退避', 'btn outline', 'download') : ''}</div></section>`;
+    <div class="flex wrap">${btn('reload', '再読み込み', 'btn primary', 'refresh')}${rescueData != null ? btn('rescue', '保存済みデータをJSONで退避', 'btn outline', 'download') : ''}</div>
+    <p class="sub" id="rescueNote" hidden></p></section>`;
     return;
   } finally {
     busy = false;
@@ -200,15 +201,27 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 function downloadRescue() {
-  if (!rescueData) return;
-  const src = URL.createObjectURL(
-    new Blob([JSON.stringify(rescueData)], { type: 'application/json;charset=utf-8' }),
-  );
-  const a = document.createElement('a');
-  a.href = src;
-  a.download = 'わりふり帳_退避_' + today() + '_' + Date.now() + '.json';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(src), 15000);
+  if (rescueData == null) return;
+  const note = $('rescueNote');
+  try {
+    const src = URL.createObjectURL(
+      new Blob([JSON.stringify(rescueData)], { type: 'application/json;charset=utf-8' }),
+    );
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = 'わりふり帳_退避_' + today() + '_' + Date.now() + '.json';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(src), 15000);
+    if (note) {
+      note.textContent = 'ダウンロード先に退避用JSONが保存されたことを確認してください。';
+      note.hidden = false;
+    }
+  } catch {
+    if (note) {
+      note.textContent = '保存済みデータをJSON形式に書き出せませんでした。';
+      note.hidden = false;
+    }
+  }
 }

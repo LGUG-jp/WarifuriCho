@@ -390,8 +390,7 @@ function moveTask(id, isDetail = false) {
 function logTask(id, isDetail = false) {
   const t = task(id);
   if (!t || t.state === 'done' || t.state === 'none') return;
-  const
-    me = t.state === 'me',
+  const me = t.state === 'me',
     ext = t.state === 'wait';
   let s = me ? 'done' : t.state,
     manual = false;
