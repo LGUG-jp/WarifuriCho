@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xYVP/9mp55EmJCVjdsVYcQxVej95N3xYrqMHAB9UCzQ='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-offE9jGo0BAI+LthgvvevAKLnqc3Y10poa47lYbenz4='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -3416,7 +3416,8 @@ let connection,
   busy = false,
   loaded = false,
   stale = false;
-let backupDue = false;
+let backupDue = false,
+  rescueData = null;
 const conflictText = '別のタブで更新されました。入力内容を控えた後、画面を再読み込みしてください。';
 
 function connectStorage() {
@@ -3564,10 +3565,11 @@ async function openLedger() {
   try {
     connection = await connectStorage();
     const record = await getRecord(connection, ledgerKey);
+    if (record !== undefined) rescueData = structuredClone(record?.data ?? record);
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(record.data);
+      db = validated(structuredClone(record.data));
       revision = record.revision;
       changed = db.day;
       db.day = today();
@@ -3587,11 +3589,13 @@ async function openLedger() {
     $('main').innerHTML = `<section class="panel pad stack"><h1>台帳を開けませんでした</h1>
     <p>データの上書きを防ぐため、操作を停止しました。ブラウザの保存設定、空き容量、端末の日付を確認してください。</p>
     <p class="sub">解消しない場合は新しいブラウザプロファイルで開き、設定からバックアップを復元してください。元のプロファイルは消去しないでください。</p>
-    <div>${btn('reload', '再読み込み', 'btn primary', 'refresh')}</div></section>`;
+    <div class="flex wrap">${btn('reload', '再読み込み', 'btn primary', 'refresh')}${rescueData != null ? btn('rescue', '保存済みデータをJSONで退避', 'btn outline', 'download') : ''}</div>
+    <p class="sub" id="rescueNote" hidden></p></section>`;
     return;
   } finally {
     busy = false;
   }
+  rescueData = null;
   loaded = true;
   resetView();
   draw();
@@ -3607,6 +3611,32 @@ window.addEventListener('beforeunload', (e) => {
     e.returnValue = '';
   }
 });
+
+function downloadRescue() {
+  if (rescueData == null) return;
+  const note = $('rescueNote');
+  try {
+    const src = URL.createObjectURL(
+      new Blob([JSON.stringify(rescueData)], { type: 'application/json;charset=utf-8' }),
+    );
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = 'わりふり帳_退避_' + today() + '_' + Date.now() + '.json';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(src), 15000);
+    if (note) {
+      note.textContent = 'ダウンロード先に退避用JSONが保存されたことを確認してください。';
+      note.hidden = false;
+    }
+  } catch {
+    if (note) {
+      note.textContent = '保存済みデータをJSON形式に書き出せませんでした。';
+      note.hidden = false;
+    }
+  }
+}
 
 const navs = [
   ['home', 'ホーム', 'home'],
@@ -4282,6 +4312,7 @@ function refreshCheck(manual, asLog = false, due = val('due'), state = val('stat
 
 function moveTask(id, isDetail = false) {
   const t = task(id);
+  if (!t || t.state === 'done') return;
   const choices = sortedTeam()
     .reverse()
     .filter((u) => u.id !== t.owner)
@@ -4334,8 +4365,9 @@ function moveTask(id, isDetail = false) {
   if (!t.owner) refreshCheck(false, false, t.due, 'work');
 }
 function logTask(id, isDetail = false) {
-  const t = task(id),
-    me = t.state === 'me',
+  const t = task(id);
+  if (!t || t.state === 'done' || t.state === 'none') return;
+  const me = t.state === 'me',
     ext = t.state === 'wait';
   let s = me ? 'done' : t.state,
     manual = false;
@@ -4414,6 +4446,7 @@ function logTask(id, isDetail = false) {
 }
 function reopen(id) {
   const t = task(id);
+  if (!t || t.state !== 'done') return;
   if (person(t.owner)?.archived) {
     return confirmation(
       '未割当で再開しますか？',
@@ -4823,6 +4856,10 @@ function dispatch(a, id, el) {
     location.reload();
     return;
   }
+  if (a === 'rescue') {
+    downloadRescue();
+    return;
+  }
   if (busy || !loaded) return;
   if (
     modal.open &&
@@ -4959,6 +4996,7 @@ function dispatch(a, id, el) {
         break;
       }
       const e = eventBy(id);
+      if (!e) break;
       commit(
         () => (eventBy(id).done = !e.done),
         e.done ? '未確認に戻しました' : '日程を確認済みにしました',
@@ -4966,10 +5004,12 @@ function dispatch(a, id, el) {
       break;
     }
     case 'deleteevent': {
+      const targetEvent = eventBy(id);
+      if (!targetEvent) break;
       const prevBack = backView;
       confirmation(
         '重要日程を削除しますか？',
-        '「' + eventBy(id).title + '」を削除します。関連案件は残ります。',
+        '「' + targetEvent.title + '」を削除します。関連案件は残ります。',
         '削除する',
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
         () => editEvent(id, '', prevBack),

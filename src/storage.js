@@ -6,7 +6,8 @@ let connection,
   busy = false,
   loaded = false,
   stale = false;
-let backupDue = false;
+let backupDue = false,
+  rescueData = null;
 const conflictText = '別のタブで更新されました。入力内容を控えた後、画面を再読み込みしてください。';
 
 function connectStorage() {
@@ -154,10 +155,11 @@ async function openLedger() {
   try {
     connection = await connectStorage();
     const record = await getRecord(connection, ledgerKey);
+    if (record !== undefined) rescueData = structuredClone(record?.data ?? record);
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(record.data);
+      db = validated(structuredClone(record.data));
       revision = record.revision;
       changed = db.day;
       db.day = today();
@@ -177,11 +179,13 @@ async function openLedger() {
     $('main').innerHTML = `<section class="panel pad stack"><h1>台帳を開けませんでした</h1>
     <p>データの上書きを防ぐため、操作を停止しました。ブラウザの保存設定、空き容量、端末の日付を確認してください。</p>
     <p class="sub">解消しない場合は新しいブラウザプロファイルで開き、設定からバックアップを復元してください。元のプロファイルは消去しないでください。</p>
-    <div>${btn('reload', '再読み込み', 'btn primary', 'refresh')}</div></section>`;
+    <div class="flex wrap">${btn('reload', '再読み込み', 'btn primary', 'refresh')}${rescueData != null ? btn('rescue', '保存済みデータをJSONで退避', 'btn outline', 'download') : ''}</div>
+    <p class="sub" id="rescueNote" hidden></p></section>`;
     return;
   } finally {
     busy = false;
   }
+  rescueData = null;
   loaded = true;
   resetView();
   draw();
@@ -197,3 +201,29 @@ window.addEventListener('beforeunload', (e) => {
     e.returnValue = '';
   }
 });
+
+function downloadRescue() {
+  if (rescueData == null) return;
+  const note = $('rescueNote');
+  try {
+    const src = URL.createObjectURL(
+      new Blob([JSON.stringify(rescueData)], { type: 'application/json;charset=utf-8' }),
+    );
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = 'わりふり帳_退避_' + today() + '_' + Date.now() + '.json';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(src), 15000);
+    if (note) {
+      note.textContent = 'ダウンロード先に退避用JSONが保存されたことを確認してください。';
+      note.hidden = false;
+    }
+  } catch {
+    if (note) {
+      note.textContent = '保存済みデータをJSON形式に書き出せませんでした。';
+      note.hidden = false;
+    }
+  }
+}

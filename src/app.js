@@ -18,6 +18,10 @@ function dispatch(a, id, el) {
     location.reload();
     return;
   }
+  if (a === 'rescue') {
+    downloadRescue();
+    return;
+  }
   if (busy || !loaded) return;
   if (
     modal.open &&
@@ -154,6 +158,7 @@ function dispatch(a, id, el) {
         break;
       }
       const e = eventBy(id);
+      if (!e) break;
       commit(
         () => (eventBy(id).done = !e.done),
         e.done ? '未確認に戻しました' : '日程を確認済みにしました',
@@ -161,10 +166,12 @@ function dispatch(a, id, el) {
       break;
     }
     case 'deleteevent': {
+      const targetEvent = eventBy(id);
+      if (!targetEvent) break;
       const prevBack = backView;
       confirmation(
         '重要日程を削除しますか？',
-        '「' + eventBy(id).title + '」を削除します。関連案件は残ります。',
+        '「' + targetEvent.title + '」を削除します。関連案件は残ります。',
         '削除する',
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
         () => editEvent(id, '', prevBack),
