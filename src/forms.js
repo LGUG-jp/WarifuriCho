@@ -35,7 +35,7 @@ function error(message, id) {
 function dialog(title, body, foot = '', done = null, opts = {}) {
   if (!opts.keepImport) importSeq++;
   const already = modal.open;
-  modal.dataset.dirty = 'no';
+  modal.dataset.dirty = opts.dirty ? 'yes' : 'no';
   if (!already) returnFocus = document.activeElement;
   $('toast').hidden = true;
   modal.className = opts.cls || '';
@@ -624,13 +624,13 @@ function editEvent(id = '', link = '', back = null, draft = null) {
     }
   };
 }
-function confirmation(title, message, label, act, back = null, negative = false) {
+function confirmation(title, message, label, act, back = null, negative = false, dirty = false) {
   dialog(
     title,
     `<p class="break">${esc(message)}</p>`,
     cancel() + btn('yes', label, 'btn ' + (negative ? 'negative' : 'primary')),
     null,
-    { cls: 'smallwin', back },
+    { cls: 'smallwin', back, dirty },
   );
   changeFn = (k) => {
     if (k === 'yes') act();

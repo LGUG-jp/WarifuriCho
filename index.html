@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-meWQ6Mwixrh5YuJswUxCjBWUZgLlqI7UYsAhLxr8fAA='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-T/AcoiiWlHpGXBlbuPCFEp7p02C3cddDU1ssQJvVBk4='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -3999,18 +3999,27 @@ function captureFocus() {
   const el = document.activeElement;
   if (!el || el === document.body || modal.open) return null;
   if (el.id) return { type: 'id', id: el.id };
-  if (el.dataset?.do) return { type: 'cmd', action: el.dataset.do, id: el.dataset.id || '' };
+  if (el.dataset?.do) {
+    const action = el.dataset.do,
+      id = el.dataset.id || '';
+    const same = [...document.querySelectorAll('[data-do]')].filter(
+      (n) => n.dataset.do === action && (n.dataset.id || '') === id,
+    );
+    return { type: 'cmd', action, id, cls: el.className, index: same.indexOf(el) };
+  }
   return null;
 }
 function restoreFocus(saved) {
   if (!saved || modal.open) return;
   let target = null;
   if (saved.type === 'id') target = $(saved.id);
-  else if (saved.type === 'cmd')
-    target = [...document.querySelectorAll('[data-do]')].find(
-      (el) => el.dataset.do === saved.action && (el.dataset.id || '') === saved.id,
+  else if (saved.type === 'cmd') {
+    const same = [...document.querySelectorAll('[data-do]')].filter(
+      (n) => n.dataset.do === saved.action && (n.dataset.id || '') === saved.id,
     );
-  if (!target) target = document.querySelector('[data-do="nav"][aria-current="page"]');
+    target = same[saved.index] || same.find((n) => n.className === saved.cls) || same[0] || null;
+  }
+  if (!target) target = document.querySelector('.nav [data-do="nav"][aria-current="page"]');
   target?.focus({ preventScroll: true });
 }
 function draw() {
@@ -4073,7 +4082,7 @@ function error(message, id) {
 function dialog(title, body, foot = '', done = null, opts = {}) {
   if (!opts.keepImport) importSeq++;
   const already = modal.open;
-  modal.dataset.dirty = 'no';
+  modal.dataset.dirty = opts.dirty ? 'yes' : 'no';
   if (!already) returnFocus = document.activeElement;
   $('toast').hidden = true;
   modal.className = opts.cls || '';
@@ -4662,13 +4671,13 @@ function editEvent(id = '', link = '', back = null, draft = null) {
     }
   };
 }
-function confirmation(title, message, label, act, back = null, negative = false) {
+function confirmation(title, message, label, act, back = null, negative = false, dirty = false) {
   dialog(
     title,
     `<p class="break">${esc(message)}</p>`,
     cancel() + btn('yes', label, 'btn ' + (negative ? 'negative' : 'primary')),
     null,
-    { cls: 'smallwin', back },
+    { cls: 'smallwin', back, dirty },
   );
   changeFn = (k) => {
     if (k === 'yes') act();
@@ -4835,6 +4844,7 @@ function profileDialog() {
   );
 }
 
+const importNote = '件数を確認して、今の台帳を置き換えます';
 let liveLedger = null,
   importSeq = 0;
 function switchSample(on) {
@@ -4870,7 +4880,7 @@ function settings() {
         'バックアップを保存',
         '職員・案件・対応履歴・重要日程・表示設定をJSONで保存します',
       ) +
-      item('import', 'upload', 'バックアップから復元', '件数を確認して、今の台帳を置き換えます') +
+      item('import', 'upload', 'バックアップから復元', importNote) +
       item('sample', 'list', 'サンプルで試す', '架空の企画政策課で操作を試せます');
   dialog(
     '設定・データ管理',
@@ -5010,16 +5020,20 @@ $('importFile').addEventListener('change', async (e) => {
   const seq = ++importSeq;
   if ($('error')) $('error').hidden = true;
   const note = source.querySelector('small');
-  const prevNote = note?.textContent || '';
   if (note) note.textContent = (file.name ? file.name + ' を' : '') + '読み込み中…';
   try {
     if (file.size > LIMIT) throw Error('24MB以下のファイルを選んでください。');
     const candidate = parseLedger(await file.text());
-    if (seq !== importSeq || !modal.open || busy || demo) return;
+    if (seq !== importSeq) return;
+    if (!modal.open || busy || demo) {
+      if (note && source.isConnected) note.textContent = importNote;
+      return;
+    }
     restorePreview(candidate);
   } catch (e) {
-    if (seq !== importSeq || !modal.open || demo) return;
-    if (note && source.isConnected) note.textContent = prevNote;
+    if (seq !== importSeq) return;
+    if (note && source.isConnected) note.textContent = importNote;
+    if (!modal.open || demo) return;
     error(
       (e.name === 'Error' ? e.message : 'バックアップを読み取れません。') +
         ' 現在の台帳は変更していません。',
@@ -5225,6 +5239,7 @@ function dispatch(a, id, el) {
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
         () => editEvent(id, '', prevBack, draft),
         true,
+        draft.dirty,
       );
       break;
     }

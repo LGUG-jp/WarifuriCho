@@ -1,3 +1,4 @@
+const importNote = '件数を確認して、今の台帳を置き換えます';
 let liveLedger = null,
   importSeq = 0;
 function switchSample(on) {
@@ -33,7 +34,7 @@ function settings() {
         'バックアップを保存',
         '職員・案件・対応履歴・重要日程・表示設定をJSONで保存します',
       ) +
-      item('import', 'upload', 'バックアップから復元', '件数を確認して、今の台帳を置き換えます') +
+      item('import', 'upload', 'バックアップから復元', importNote) +
       item('sample', 'list', 'サンプルで試す', '架空の企画政策課で操作を試せます');
   dialog(
     '設定・データ管理',
@@ -173,16 +174,20 @@ $('importFile').addEventListener('change', async (e) => {
   const seq = ++importSeq;
   if ($('error')) $('error').hidden = true;
   const note = source.querySelector('small');
-  const prevNote = note?.textContent || '';
   if (note) note.textContent = (file.name ? file.name + ' を' : '') + '読み込み中…';
   try {
     if (file.size > LIMIT) throw Error('24MB以下のファイルを選んでください。');
     const candidate = parseLedger(await file.text());
-    if (seq !== importSeq || !modal.open || busy || demo) return;
+    if (seq !== importSeq) return;
+    if (!modal.open || busy || demo) {
+      if (note && source.isConnected) note.textContent = importNote;
+      return;
+    }
     restorePreview(candidate);
   } catch (e) {
-    if (seq !== importSeq || !modal.open || demo) return;
-    if (note && source.isConnected) note.textContent = prevNote;
+    if (seq !== importSeq) return;
+    if (note && source.isConnected) note.textContent = importNote;
+    if (!modal.open || demo) return;
     error(
       (e.name === 'Error' ? e.message : 'バックアップを読み取れません。') +
         ' 現在の台帳は変更していません。',

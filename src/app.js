@@ -196,6 +196,7 @@ function dispatch(a, id, el) {
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
         () => editEvent(id, '', prevBack, draft),
         true,
+        draft.dirty,
       );
       break;
     }

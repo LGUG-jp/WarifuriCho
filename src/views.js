@@ -326,18 +326,27 @@ function captureFocus() {
   const el = document.activeElement;
   if (!el || el === document.body || modal.open) return null;
   if (el.id) return { type: 'id', id: el.id };
-  if (el.dataset?.do) return { type: 'cmd', action: el.dataset.do, id: el.dataset.id || '' };
+  if (el.dataset?.do) {
+    const action = el.dataset.do,
+      id = el.dataset.id || '';
+    const same = [...document.querySelectorAll('[data-do]')].filter(
+      (n) => n.dataset.do === action && (n.dataset.id || '') === id,
+    );
+    return { type: 'cmd', action, id, cls: el.className, index: same.indexOf(el) };
+  }
   return null;
 }
 function restoreFocus(saved) {
   if (!saved || modal.open) return;
   let target = null;
   if (saved.type === 'id') target = $(saved.id);
-  else if (saved.type === 'cmd')
-    target = [...document.querySelectorAll('[data-do]')].find(
-      (el) => el.dataset.do === saved.action && (el.dataset.id || '') === saved.id,
+  else if (saved.type === 'cmd') {
+    const same = [...document.querySelectorAll('[data-do]')].filter(
+      (n) => n.dataset.do === saved.action && (n.dataset.id || '') === saved.id,
     );
-  if (!target) target = document.querySelector('[data-do="nav"][aria-current="page"]');
+    target = same[saved.index] || same.find((n) => n.className === saved.cls) || same[0] || null;
+  }
+  if (!target) target = document.querySelector('.nav [data-do="nav"][aria-current="page"]');
   target?.focus({ preventScroll: true });
 }
 function draw() {

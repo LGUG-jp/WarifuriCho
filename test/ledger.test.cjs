@@ -957,6 +957,10 @@ test('重要日程の削除確認をキャンセルしても編集中の4項目�
   x.fill('etask', '');
   assert.equal(x.byId('dialog').dataset.dirty, 'yes');
   x.click('deleteevent');
+  assert.equal(x.byId('dialog').dataset.dirty, 'yes');
+  const leaveEv = new x.w.Event('beforeunload', { cancelable: true });
+  x.w.dispatchEvent(leaveEv);
+  assert.equal(leaveEv.defaultPrevented, true);
   x.click('back');
 
   assert.equal(x.byId('etitle').value, '編集後の日程名');
@@ -1012,8 +1016,21 @@ test('復元用JSONを続けて選択しても最新の選択だけが有効に�
   assert.match(x.byId('dialog').textContent, /最新ファイルD課/);
   assert.equal(x.byId('error').hidden, true);
 
-  // パターン3: 読み込み中にダイアログを閉じると遅延完了しても画面を変更しない
+  // パターン3: F→G選択でGが失敗しても古い読み込み中表示が残らず固定説明に戻る
   x.click('back');
+  const f = selectDeferred('f.json');
+  const g = selectDeferred('g.json');
+  g.reject(new Error('broken'));
+  await tick();
+  assert.equal(
+    x.required('dialog [data-do="import"] small').textContent,
+    '件数を確認して、今の台帳を置き換えます',
+  );
+  f.resolve(makeJson('古いF課'));
+  await tick();
+  assert.doesNotMatch(x.byId('dialog').textContent, /古いF課/);
+
+  // パターン4: 読み込み中にダイアログを閉じると遅延完了しても画面を変更しない
   const e = selectDeferred('e.json');
   x.click('close');
   e.resolve(makeJson('閉じた後のE課'));
@@ -1041,10 +1058,18 @@ test('7名以上の担当者セレクト変更やナビ・絞り込み再描画�
   x.click('close');
 
   // ナビボタンにフォーカスして画面遷移してもフォーカスが維持される
-  const listNav = x.required('[data-do="nav"][data-id="list"]');
+  const listNav = x.required('.nav [data-do="nav"][data-id="list"]');
   listNav.focus();
   listNav.click();
-  assert.equal(x.doc.activeElement, x.required('[data-do="nav"][data-id="list"]'));
+  assert.equal(x.doc.activeElement, x.required('.nav [data-do="nav"][data-id="list"]'));
+
+  // 同一コマンドを持つブランドボタンではなく、操作したメインナビのホームボタンへ復帰する
+  const homeNav = x.required('.nav [data-do="nav"][data-id="home"]');
+  homeNav.focus();
+  homeNav.click();
+  assert.equal(x.doc.activeElement, x.required('.nav [data-do="nav"][data-id="home"]'));
+  listNav.focus();
+  x.required('.nav [data-do="nav"][data-id="list"]').click();
 
   // 絞り込みチップにフォーカスして再描画してもフォーカスが維持される
   const doneChip = x.required('[data-do="set"][data-id="done"]');
