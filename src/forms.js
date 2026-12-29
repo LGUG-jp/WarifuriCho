@@ -521,13 +521,13 @@ function reopen(id) {
 function editEvent(id = '', link = '', back = null) {
   const e = eventBy(id);
   const linkedId = e?.task || link;
+  const formatTaskOpt = (t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title];
+  const hiddenDone = db.tasks.filter((t) => t.state === 'done' && t.id !== linkedId).length;
   const taskOpts = [
     ['', 'なし（課全体の予定）'],
-    ...db.tasks
-      .filter((t) => t.state !== 'done' || t.id === linkedId)
-      .map((t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title]),
+    ...db.tasks.filter((t) => t.state !== 'done' || t.id === linkedId).map(formatTaskOpt),
   ];
-  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || activeDay()), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div>${field('関連案件', optSel('etask', taskOpts, linkedId))}<p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
+  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || activeDay()), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div><div class="group"><div class="label">関連案件${hiddenDone ? btn('showDoneTasks', '完了案件も表示（' + hiddenDone + '件）', 'text') : ''}</div>${optSel('etask', taskOpts, linkedId, '関連案件')}</div><p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
   dialog(
     e ? '重要日程の詳細・編集' : '重要日程を追加',
     body,
@@ -569,6 +569,15 @@ function editEvent(id = '', link = '', back = null) {
     },
     { back, focus: id ? null : 'etitle' },
   );
+  changeFn = (key) => {
+    if (key === 'showDoneTasks') {
+      const cur = val('etask');
+      const allOpts = [['', 'なし（課全体の予定）'], ...db.tasks.map(formatTaskOpt)];
+      $('etask').innerHTML = opt(allOpts, cur);
+      modal.querySelector('[data-do="showDoneTasks"]')?.remove();
+      $('etask').focus({ preventScroll: true });
+    }
+  };
 }
 function confirmation(title, message, label, act, back = null, negative = false) {
   dialog(

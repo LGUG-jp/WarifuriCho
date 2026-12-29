@@ -331,6 +331,7 @@ function draw() {
 function go(k, reset = true) {
   if (reset) {
     filter = initFilters();
+    listLimit = LIST_PAGE;
     evSet = 'open';
     evKind = '';
     tab = 'all';

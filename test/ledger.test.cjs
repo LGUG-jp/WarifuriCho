@@ -794,19 +794,41 @@ test('大量完了案件は100件ずつ段階表示され、重要日程の関�
   assert.equal(x.doc.querySelectorAll('#records .colrow:not(.legend)').length, 100);
   assert.match(x.required('.morebar').textContent, /さらに20件表示/);
   x.click('morecases');
-  assert.equal(x.doc.querySelectorAll('#records .colrow:not(.legend)').length, 120);
+  const rowsAfterMore = x.doc.querySelectorAll('#records .colrow:not(.legend)');
+  assert.equal(rowsAfterMore.length, 120);
   assert.equal(x.find('.morebar'), null);
+  // P2-1: さらに表示後に追加された最初の案件行（index 100）へフォーカスが移る
+  assert.equal(x.doc.activeElement, rowsAfterMore[100]);
 
-  // 重要日程追加では未完了案件のみ（なし + 5件 = 6件）
+  // P3-2: ホーム経由（search / metric）で一覧へ戻ると listLimit が 100 にリセットされる
+  x.click('nav', 'home');
+  x.click('search');
+  x.click('set', 'done');
+  assert.equal(x.doc.querySelectorAll('#records .colrow:not(.legend)').length, 100);
+
+  // P2-2: 重要日程追加では初期は未完了案件のみ（なし + 5件 = 6件）だが、完了案件を展開して紐付け・保存できる
   x.click('nav', 'schedule');
   x.click('addevent');
   assert.equal(x.doc.querySelectorAll('#etask option').length, 6);
-  x.click('back');
+  x.click('showDoneTasks');
+  assert.equal(x.doc.querySelectorAll('#etask option').length, 126);
+  assert.equal(x.doc.activeElement, x.byId('etask'));
+  x.fill('etitle', '完了案件Bへの新規日程');
+  x.fill('etask', 'd1');
+  await x.submit();
+  assert.match(x.view(), /完了案件Bへの新規日程/);
+  assert.match(x.view(), /完了案件 2（完了）/);
 
-  // 完了案件に紐づいた既存日程を編集する場合は、その完了案件が選択状態で含まれる（6 + 1 = 7件）
+  // P2-2: 完了案件A（d0）に紐づいた既存日程を編集する場合、初期は未完了+A（7件）で、展開して別の完了案件B（d2）へ変更・保存できる
   x.click('event', 'e1');
   assert.equal(x.doc.querySelectorAll('#etask option').length, 7);
   assert.equal(x.byId('etask').value, 'd0');
+  x.click('showDoneTasks');
+  assert.equal(x.doc.querySelectorAll('#etask option').length, 126);
+  assert.equal(x.byId('etask').value, 'd0');
+  x.fill('etask', 'd2');
+  await x.submit();
+  assert.match(x.view(), /完了案件 3（完了）/);
 });
 
 test('職員1名時に負荷画面から担当変更をキャンセルすると案件詳細へ遷移せずモーダルを閉じる', async (t) => {
@@ -814,23 +836,28 @@ test('職員1名時に負荷画面から担当変更をキャンセルすると�
   x.click('startStaff');
   x.fill('memberName0', '田中 太郎');
   await x.submit();
-  x.click('new');
+
+  // P3-1: 唯一の職員に案件を割り振って登録する（未割当だとフォールバックを通らないため）
+  x.click('nav', 'load');
+  x.click('newfor');
   x.fill('title', '単独担当の案件');
   await x.submit();
 
-  // 負荷画面から「担当変更」→ 職員1名のため依頼編集へフォールバック → キャンセルで閉じる
-  x.click('nav', 'load');
+  // 負荷画面から「担当変更」→ 他候補0人のため依頼編集（職員追加モード）へフォールバック → キャンセルで閉じる
   x.click('move');
   assert.ok(x.find('dialog[open]'));
+  assert.match(x.find('dialog h2').textContent, /依頼を編集/);
+  assert.equal(x.byId('inlineField').hidden, false);
   x.click('back');
   assert.equal(x.find('dialog[open]'), null);
 
-  // 案件詳細から「担当変更」→ キャンセルで案件詳細へ戻る
+  // 案件詳細から「担当変更」→ フォールバック到達 → キャンセルで案件詳細へ戻る
   x.click('detail');
   assert.ok(x.find('dialog.sheet[open]'));
   x.click('move');
   assert.equal(x.find('dialog.sheet[open]'), null);
-  assert.ok(x.find('dialog[open]'));
+  assert.match(x.find('dialog h2').textContent, /依頼を編集/);
+  assert.equal(x.byId('inlineField').hidden, false);
   x.click('back');
   assert.ok(x.find('dialog.sheet[open]'));
 });

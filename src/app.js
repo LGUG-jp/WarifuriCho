@@ -48,7 +48,6 @@ function dispatch(a, id, el) {
   switch (a) {
     case 'nav':
       if (id === 'load') staff = sortedTeam()[0]?.id || '';
-      if (id === 'list') listLimit = LIST_PAGE;
       go(id);
       break;
     case 'metric':
@@ -145,10 +144,14 @@ function dispatch(a, id, el) {
       listLimit = LIST_PAGE;
       draw();
       break;
-    case 'morecases':
+    case 'morecases': {
+      const prev = listLimit;
       listLimit += LIST_PAGE;
       cases();
+      const rows = document.querySelectorAll('#records .colrow:not(.legend)');
+      (rows[prev] || rows[rows.length - 1])?.focus({ preventScroll: true });
       break;
+    }
     case 'evset':
       evSet = id;
       draw();
