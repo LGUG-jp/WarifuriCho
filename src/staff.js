@@ -113,14 +113,18 @@ function teamDialog(back = null, addNew = false) {
 function profileDialog() {
   const body = `<div class="formgrid">${field('所属', input('office', db.profile.office, '例　企画政策課', 30), '任意')}
  ${field('管理職の表示名', input('manager', db.profile.label, '例　高橋 課長', 24), '任意')}
- <p class="sub">右上に表示するための設定です。空欄でも台帳を利用できます。</p></div>`;
+ ${field('自分の負荷の目安点', `<input id="managerCap" type="number" min="1" max="99" value="${db.profile.cap}">`, '1〜99点')}
+ <p class="sub">担当者には「自分」と表示します。職員名簿に自分を追加する必要はありません。</p></div>`;
   dialog(
-    '所属と表示名',
+    '所属・表示名と自分の目安点',
     body,
     cancel() + submit('保存する'),
     () => {
-      const profile = { office: val('office'), label: val('manager') };
-      commit(() => (db.profile = profile), '表示を更新しました');
+      const cap = Number(val('managerCap'));
+      if (!Number.isInteger(cap) || cap < 1 || cap > 99)
+        return error('自分の目安点を1〜99の整数で入力してください。', 'managerCap');
+      const profile = { office: val('office'), label: val('manager'), cap };
+      commit(() => (db.profile = profile), '自分の設定を更新しました');
     },
     { focus: 'office' },
   );

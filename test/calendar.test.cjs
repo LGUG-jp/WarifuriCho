@@ -24,12 +24,12 @@ test('途中確認を提案。土日は月曜にずらし、最終期限を超�
   assert.equal(suggest('2026-06-18', false, fri), fri);
   assert.equal(suggest('2026-06-22', false, '2026-06-16'), fri);
 });
-test('超過中は今日までの確認日を許す。依頼日より前の期限は受け付けない', () => {
+test('超過中は今日までの確認日を許す。登録日より前の期限は受け付けない', () => {
   const day = '2026-06-19';
   const task = { title: '期限の例', asked: '2026-06-16', state: 'work', due: '2026-06-18', check: day };
   assert.equal(problem(task, day), '');
   assert.match(problem({ ...task, check: '2026-06-20' }, day), /期限を過ぎ/);
-  assert.match(problem({ ...task, due: '2026-06-15' }, day), /依頼日以降/);
+  assert.match(problem({ ...task, due: '2026-06-15' }, day), /登録日以降/);
 });
 test('目安の8割と10割で負荷区分を切り替える', () => {
   assert.equal(rank(7, 10), 'normal');

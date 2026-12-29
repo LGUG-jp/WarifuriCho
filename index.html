@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-T/AcoiiWlHpGXBlbuPCFEp7p02C3cddDU1ssQJvVBk4='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-uNFUNCSpWrZ9pzdlJ+Dt8VRMzO0UoB5Ek9ya7zyRklE='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -2912,6 +2912,99 @@ body.saving .btn.primary {
   padding: 14px 18px;
   border-top: 1px solid var(--line);
 }
+
+/* ホームの担当切替は「今日の対応」だけに適用する。 */
+#actions .panelhead,
+#actions .tabbar {
+  flex-wrap: wrap;
+}
+.scope {
+  display: flex;
+}
+.scope .seg button {
+  height: 37px;
+  padding: 0 15px;
+}
+.scope .seg .on {
+  background: var(--blue);
+  color: #fff;
+}
+.scope .seg .on:focus-visible {
+  outline-color: white;
+}
+.tabbar .sort {
+  margin-left: auto;
+  flex: none;
+}
+.act.own,
+.lane.self {
+  color: var(--purple);
+  background: var(--lilac);
+}
+.act.own:hover {
+  background: #e6ddff;
+}
+.planbox {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--blueink);
+  background: var(--primary);
+  min-height: 42px;
+  padding: 8px 14px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.planbox input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--blue);
+}
+@media (min-width: 921px) {
+  /* 自分の分が加わっても、一覧の先頭と重要日程を見渡せる余白にする。 */
+  .dash.dense {
+    --row: clamp(62px, 6.95vh, 83px);
+  }
+  .dash .right {
+    --row: clamp(62px, 6.95vh, 83px);
+  }
+  .dash .personline {
+    min-height: 38px;
+  }
+}
+@media (min-width: 921px) and (max-width: 1170px) {
+  .lanes.many {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1230px) {
+  #actions .tabbar {
+    gap: 4px;
+  }
+  .tabbar .sort > .ico {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  #actions .panelhead {
+    gap: 9px;
+  }
+  .scope, .scope .seg {
+    width: 100%;
+  }
+  .scope .seg button {
+    flex: 1;
+    height: 42px;
+  }
+  .tabbar.personal .count {
+    display: inline-block;
+  }
+  .tabbar .sort select {
+    font-size: 0.81rem;
+  }
+}
 </style>
 </head>
 <body>
@@ -3030,7 +3123,10 @@ const opt = (arr, cur) =>
     .join('');
 const uniq = () =>
   'k' + Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
+// 通常の職員IDに使えない文字を含め、既存の名簿や同姓同名の職員と区別する。
+const SELF = '@self';
 const roles = {
+    self: '自分の作業',
     me: '自分の確認待ち',
     work: '担当者作業中',
     wait: '回答待ち',
@@ -3074,17 +3170,32 @@ function today(now = Date.now()) {
   return iso(Number(now) + 9 * 3600000);
 }
 function emptyLedger(day = today()) {
-  return { v: 2, day, profile: { office: '', label: '' }, team: [], tasks: [], events: [] };
+  return { v: 3, day, profile: { office: '', label: '', cap: 10 }, team: [], tasks: [], events: [] };
 }
 let db = emptyLedger(),
   demo = false;
 const activeDay = () => (demo ? db.day : today());
 const members = () => db.team.filter((u) => !u.archived);
+const manager = () => ({ id: SELF, name: '自分', cap: db.profile.cap, avatar: demo ? 5 : -1 });
+const assignees = () => [...members(), manager()];
+const isMine = (t) => t.owner === SELF;
+// 担当者が替わっても、外部からの回答待ちと職員間の引き継ぎは継続する。
+function assignedState(owner, previous) {
+  if (!owner) return 'none';
+  if (previous === 'wait') return 'wait';
+  if (owner === SELF) return 'self';
+  return previous === 'me' ? 'me' : 'work';
+}
 const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+// 旧版で「自分」を職員名にしていても、元の表示名や担当IDは書き換えない。
+function assigneeName(u) {
+  if (!u) return '未割当';
+  return u.id !== SELF && normalizeName(u.name) === '自分' ? '自分（職員）' : u.name;
+}
 function portrait(u) {
   if (!u) return face(-1);
   if (u.avatar >= 0) return face(u.avatar);
-  const letter = Array.from(u.name.trim())[0] || '職';
+  const letter = Array.from((u.id === SELF ? db.profile.label || '自' : u.name).trim())[0] || '職';
   const tone = [...u.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 6;
   return `<span class="avatar monogram tone${tone}" aria-hidden="true">${esc(letter)}</span>`;
 }
@@ -3102,14 +3213,14 @@ function loadIndex() {
     }
     entry.tasks.push(t);
     entry.score += t.w;
-    if (t.state === 'work') entry.work++;
+    if (t.state === 'work' || t.state === 'self') entry.work++;
   }
   return m;
 }
 const task = (id) => db.tasks.find((t) => t.id === id),
   eventBy = (id) => db.events.find((e) => e.id === id),
-  person = (id, tm) => (tm ? tm.get(id) : db.team.find((u) => u.id === id)),
-  nameOf = (id, tm) => person(id, tm)?.name || '未割当',
+  person = (id, tm) => (id === SELF ? manager() : tm ? tm.get(id) : db.team.find((u) => u.id === id)),
+  nameOf = (id, tm) => assigneeName(person(id, tm)),
   av = (id, tm) => portrait(person(id, tm));
 const active = () => db.tasks.filter((t) => t.state !== 'done'),
   assigned = (id) => active().filter((t) => t.owner === id),
@@ -3119,7 +3230,9 @@ const rankname = (n, cap) => ({ high: '高め', near: '注意', normal: '通常'
 const needs = (s) => s === 'work' || s === 'wait';
 const late = (t) => !!t.due && t.due < db.day,
   ask = (t) => needs(t.state) && !!t.check && t.check <= db.day;
-const inHome = (t) => late(t) || t.due === db.day || ask(t) || t.state === 'me' || t.state === 'none';
+const dueNow = (t, day = db.day) => !!t.due && t.due <= day;
+const inHome = (t) =>
+  dueNow(t) || ask(t) || t.state === 'me' || t.state === 'none' || (t.state === 'self' && t.plan === db.day);
 const before = (a, b) => (a || 'z').localeCompare(b || 'z');
 const deadline = (a, b) => before(a.due, b.due);
 const priority = (t) =>
@@ -3129,12 +3242,11 @@ const openEvents = () => db.events.filter((e) => !e.done).sort((a, b) => before(
 const checkLimit = (due, day) => (due && due < day ? day : due);
 function problem(t, base) {
   if (!t.title.trim()) return '件名を入力してください。';
-  if (!validDate(t.asked) || t.asked > base) return '依頼日は今日以前の日付を選んでください。';
-  if (t.due && (!validDate(t.due) || t.due < t.asked))
-    return '最終期限は依頼日以降の日付を選んでください。';
+  if (!validDate(t.asked) || t.asked > base) return '登録日は今日以前の日付を選んでください。';
+  if (t.due && (!validDate(t.due) || t.due < t.asked)) return '最終期限は登録日以降の日付を選んでください。';
   if (t.state === 'wait' && !t.other.trim()) return '回答を待っている相手先を入力してください。';
   if (needs(t.state)) {
-    if (!validDate(t.check) || t.check < t.asked) return '次回確認日は依頼日以降の日付を選んでください。';
+    if (!validDate(t.check) || t.check < t.asked) return '次回確認日は登録日以降の日付を選んでください。';
     if (t.due && t.check > checkLimit(t.due, base))
       return t.due < base
         ? '期限を過ぎています。次回確認日を本日以前にするか、最終期限を見直してください。'
@@ -3158,10 +3270,14 @@ function validated(o) {
     return set;
   };
   check(
-    o?.v === 2 && validDate(o.day) && arr(o.team, 500) && arr(o.tasks, 10000) && arr(o.events, 10000),
+    o?.v === 3 && validDate(o.day) && arr(o.team, 500) && arr(o.tasks, 10000) && arr(o.events, 10000),
     '形式と上限を確認してください。職員500人、案件・日程は各1万件までです。',
   );
   check(str(o.profile?.office, 30) && str(o.profile.label, 24), '所属・表示名を確認してください。');
+  check(
+    Number.isInteger(o.profile.cap) && o.profile.cap >= 1 && o.profile.cap <= 99,
+    '自分の目安点を確認してください。',
+  );
   const us = ids(o.team),
     ts = ids(o.tasks);
   ids(o.events);
@@ -3191,7 +3307,15 @@ function validated(o) {
         kinds.includes(t.kind) &&
         [1, 2, 3].includes(t.w),
     );
-    check(t.state === 'none' ? t.owner === '' : us.has(t.owner), '担当者が見つかりません。');
+    check(t.state === 'none' ? t.owner === '' : isMine(t) || us.has(t.owner), '担当者が見つかりません。');
+    check(
+      isMine(t) ? ['self', 'wait', 'done'].includes(t.state) : t.state !== 'self',
+      '担当者と作業の状態が一致しません。',
+    );
+    check(
+      t.plan === '' || (t.state === 'self' && validDate(t.plan) && t.plan >= t.asked && t.plan <= o.day),
+      '「今日やる」の記録を確認してください。',
+    );
     check(t.state === 'done' || !hidden.has(t.owner), '在籍外の職員に未完了の案件が残っています。');
     check(
       (t.due === '' || validDate(t.due)) &&
@@ -3223,6 +3347,19 @@ function validated(o) {
   return o;
 }
 
+// 形式2は職員への依頼のみ。既存の名前から本人を推測しない。
+function upgradeLedger(input) {
+  if (input?.v !== 2 || !Array.isArray(input.tasks) || input.tasks.length > 10000) return input;
+  if (input.tasks.some((t) => t?.owner === SELF || t?.state === 'self'))
+    throw Error('形式2の担当者または状態が正しくありません。');
+  return {
+    ...input,
+    v: 3,
+    profile: { ...input.profile, cap: 10 },
+    tasks: input.tasks.map((t) => ({ ...t, plan: '' })),
+  };
+}
+
 function parseLedger(text, day = today()) {
   let input;
   try {
@@ -3239,17 +3376,17 @@ function parseLedger(text, day = today()) {
       team: input.team.map((u) => ({ ...u, avatar: -1, archived: false })),
     };
   }
-  const clean = validated(input);
+  const clean = validated(upgradeLedger(input));
   // 読み込み元の拡張項目を実データにコピーしない。
   const pick = (obj, keys) => Object.fromEntries(keys.split(' ').map((k) => [k, obj[k]]));
   const data = {
-    v: 2,
+    v: 3,
     day,
-    profile: pick(clean.profile, 'office label'),
+    profile: pick(clean.profile, 'office label cap'),
     team: clean.team.map((u) => pick(u, 'id name cap archived avatar')),
     events: clean.events.map((e) => pick(e, 'id title date kind task done')),
     tasks: clean.tasks.map((t) => ({
-      ...pick(t, 'id title owner w state due check kind note asked other closed'),
+      ...pick(t, 'id title owner w state due check kind note asked other closed plan'),
       history: t.history.map((h) => pick(h, 'date text memo')),
     })),
   };
@@ -3267,9 +3404,11 @@ function seed() {
     events = [];
   let i = 0;
   function t(title, who, w, state, due, check, kind, note, at, other = '', memo = '') {
-    const user = team[who],
+    const user = who === SELF ? manager() : team[who],
       asked = add(DAY, at),
-      history = [{ date: asked, text: user.name + 'さんに依頼', memo: '' }];
+      history = [
+        { date: asked, text: who === SELF ? '自分の担当で登録' : user.name + 'さんに依頼', memo: '' },
+      ];
     if (state === 'me')
       history.push({
         date: add(DAY, -1),
@@ -3290,6 +3429,7 @@ function seed() {
       owner: user.id,
       w,
       state,
+      plan: state === 'self' && at === 0 ? DAY : '',
       due: due === null ? '' : add(DAY, due),
       check: check === null ? '' : add(DAY, check),
       kind,
@@ -3419,6 +3559,18 @@ function seed() {
   t('庁議資料の様式を更新', 4, 1, 'work', 3, 1, '一般', '次回の日付と出席者を反映する。', -1);
   t('政策会議の議事概要を共有', 3, 1, 'done', -1, null, '定例業務', '関係課への送付まで。', -6);
   t('議会資料の部数を報告', 4, 1, 'done', -1, null, '議会対応', '議会事務局に必要部数を回答する。', -5);
+  t(
+    '部長説明の要点を整理する',
+    SELF,
+    2,
+    'self',
+    1,
+    null,
+    '庁内説明',
+    '明日の説明で判断を仰ぐ点をまとめる。',
+    0,
+  );
+  t('係長面談の日程を決める', SELF, 1, 'self', 7, null, '一般', '各係長の空き時間を確認する。', -1);
   function e(n, kind, title, task = '', done = false) {
     events.push({ id: 'e' + events.length, title, kind, date: add(DAY, n), task, done });
   }
@@ -3432,12 +3584,12 @@ function seed() {
   e(15, '幹部説明', '月初の政策会議');
   e(-1, '議会', '資料の必要部数報告', 't18', true);
   return {
-    v: 2,
+    v: 3,
     day: DAY,
     team: team.map((u, i) => ({ ...u, avatar: i, archived: false })),
     tasks,
     events,
-    profile: { office: '企画政策課', label: '高橋 課長' },
+    profile: { office: '企画政策課', label: '高橋 課長', cap: 8 },
   };
 }
 
@@ -3602,7 +3754,7 @@ async function openLedger() {
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(structuredClone(record.data));
+      db = validated(upgradeLedger(structuredClone(record.data)));
       revision = record.revision;
       changed = db.day;
       db.day = today();
@@ -3679,6 +3831,7 @@ const navs = [
 ];
 const initFilters = () => ({ query: '', owner: '', state: '', time: '', set: 'open' });
 const LIST_PAGE = 100;
+const personalScope = () => page === 'home' && (tab === 'mine' || tab === 'later');
 let page = 'home',
   tab = 'all',
   sortBy = 'priority',
@@ -3705,7 +3858,10 @@ const tag = (label, cls = '') => `<span class="tag ${cls}">${esc(label)}</span>`
 const etag = (k) =>
   tag(k, { 決裁: '', 幹部説明: 'purple', 議会: 'red', 他課調整: 'green', その他: 'gray' }[k]);
 const stateTag = (t) =>
-  tag(roles[t.state], { work: 'green', me: '', wait: 'purple', none: 'yellow', done: 'gray' }[t.state]);
+  tag(
+    t.state === 'self' && t.plan === db.day ? '自分の作業・今日' : roles[t.state],
+    { self: 'purple', work: 'green', me: '', wait: 'purple', none: 'yellow', done: 'gray' }[t.state],
+  );
 const loadTag = (n, c) => tag(rankname(n, c), 'level ' + rank(n, c));
 const who = (id, tm) => `<span class="load-name">${av(id, tm)}<span class="cut">${esc(nameOf(id, tm))}</span></span>`;
 function when(t) {
@@ -3724,11 +3880,11 @@ function render() {
   $('top').innerHTML =
     `<button class="brand" ${cmd('nav', 'home')} aria-label="わりふり帳 ホーム">${logo}わりふり帳</button>
       <nav class="nav" aria-label="メインメニュー">${navs.map(([k, l, ic]) => btn('nav', l, page === k ? 'current' : '', ic, k, page === k ? 'aria-current="page"' : '')).join('')}</nav>
-      <div class="utility flex">${ib('help', '使い方', 'help')}${ib('settings', '設定・データ管理', 'settings')}<button class="profile" ${cmd('profile')} title="所属と表示名を設定">${demo ? face(5) : portrait({ id: 'manager', name: label || '管', avatar: -1 })}<span class="profileLabel"><small class="cut">${esc(office || '所属を設定')}</small><strong class="cut">${esc(label || '管理職')}</strong></span></button></div>`;
-  const heading = page === 'home' ? '今日の状況' : navs.find((n) => n[0] === page)[1];
+      <div class="utility flex">${ib('help', '使い方', 'help')}${ib('settings', '設定・データ管理', 'settings')}<button class="profile" ${cmd('profile')} title="所属・表示名と自分の目安点を設定">${av(SELF)}<span class="profileLabel"><small class="cut">${esc(office || '所属を設定')}</small><strong class="cut">${esc(label || '管理職')}</strong></span></button></div>`;
+  const heading = page === 'home' ? '課全体の状況' : navs.find((n) => n[0] === page)[1];
   $('main').innerHTML =
     `<div class="headline"><div class="new-title"><h1>${heading}</h1>${demo ? `<button class="datebtn" ${cmd('day')} title="デモの基準日を変更">${fullDate(db.day)}${icon('down', 17)}<span class="demo">サンプル</span></button>` : `<span class="todayDate">${fullDate(db.day)}</span>`}</div>
-      <div class="controls">${page === 'list' ? '' : `<button class="searchbtn" title="案件を検索（/）" ${cmd('search')}>${icon('search', 20)}<span>案件を検索</span><kbd>/</kbd></button>`}${btn('new', '依頼を登録', 'btn primary quick', 'plus', '', 'title="依頼を登録（N）"')}</div></div>
+      <div class="controls">${page === 'list' ? '' : `<button class="searchbtn" title="案件を検索（/）" ${cmd('search')}>${icon('search', 20)}<span>案件を検索</span><kbd>/</kbd></button>`}${btn('new', '案件を登録', 'btn primary quick', 'plus', '', 'title="案件を登録（N）"')}</div></div>
       <div id="view"></div>`;
   $('view').innerHTML = { home: homeView, list: caseView, load: loadView, schedule: eventView }[page]();
   document.title = heading + ' ｜ わりふり帳';
@@ -3740,6 +3896,8 @@ function homeView() {
     now = all.filter(inHome);
   const g = {
     all: now,
+    mine: now.filter(isMine),
+    later: all.filter((t) => isMine(t) && !inHome(t)),
     me: now.filter((t) => t.state === 'me'),
     ask: now.filter(ask),
     late: now.filter(late),
@@ -3753,19 +3911,33 @@ function homeView() {
     ['late', '期限超過'],
     ['open', '未完了の案件'],
   ];
-  const tabs = [
-    ['all', 'すべて'],
-    ['me', '自分の確認'],
-    ['ask', '声かけ'],
-    ['late', '期限超過'],
-  ];
-  if (g.none.length) tabs.push(['none', '未割当']);
+  const mine = personalScope();
+  const scope = seg(
+    'scope',
+    [
+      ['all', '課全体', 'users'],
+      ['mine', '自分の担当', 'user'],
+    ],
+    mine ? 'mine' : 'all',
+  );
+  const tabs = mine
+    ? [
+        ['mine', '今日の分'],
+        ['later', 'ほかの案件'],
+      ]
+    : [
+        ['all', 'すべて'],
+        ['me', '自分の確認'],
+        ['ask', '声かけ'],
+        ['late', '期限超過'],
+      ];
+  if (!mine && g.none.length) tabs.push(['none', '未割当']);
   const sort = `<div class="sort">${icon('sort', 18)}${optSel(
     'sorting',
     [
       ['priority', '優先順'],
       ['due', '期限順'],
-      ['asked', '依頼日順'],
+      ['asked', '登録日順'],
     ],
     sortBy,
     '対応の並び順',
@@ -3775,10 +3947,28 @@ function homeView() {
     .sort(
       sortBy === 'priority' ? byPriority : sortBy === 'due' ? deadline : (a, b) => before(a.asked, b.asked),
     );
-  return `<section class="metrics" aria-label="未完了案件の集計">${cards.map(([k, l]) => `<button class="metric ${k}" ${cmd('metric', k)} title="${l}を表示"><span><span class="label">${l}</span><span class="metric-value"><span class="num">${g[k].length}</span><small>件</small></span></span>${art(k)}</button>`).join('')}</section>
-      <div class="dash ${list.length === 6 ? 'balanced' : ''}"><section class="panel" id="actions">${sec('今日の対応', 'checklist', sort)}<div class="tabbar">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" ${cmd('tab', k)} aria-pressed="${tab === k}">${l}<span class="count num">${g[k].length}</span></button>`).join('')}</div>
-      <div class="actionlist">${list.map((t) => actionRow(t, tm)).join('') || (tab === 'all' && !db.tasks.length ? firstSteps() : empty(tab === 'all' ? '今日の対応はありません' : '該当する案件はありません', tab !== 'all' ? '「すべて」で他の対応を確認できます。' : ''))}</div></section>
-      <aside class="right"><section class="panel">${sec('担当別の負荷', 'users', members().length ? btn('nav', '詳しく見る', 'text', '', 'load') : btn('startStaff', '職員を追加', 'text', 'plus'))}<div class="board-load">${sortedTeam(lm).slice(0, 5).map((u) => personline(u, tm, lm)).join('') || '<p class="sub emptyNote">職員を追加すると、担当件数と負荷がここに表示されます。</p>'}<div class="load-foot">${icon('info', 16)}${members().length > 5 ? '負荷が高い順に5人 / 全' + members().length + '人' : '負荷の目安　軽 1点 ・ 中 2点 ・ 重 3点'}</div></div></section>
+  const hint = list.length
+    ? ''
+    : mine
+      ? empty(
+          tab === 'mine' ? '今日の自分の作業はありません' : 'ほかの案件はありません',
+          tab === 'mine' && g.later.length
+            ? '「ほかの案件」で期限や作業の予定を確認できます。'
+            : '「案件を登録」で自分の仕事を追加できます。',
+          'checklist',
+        )
+      : tab === 'all' && !db.tasks.length
+        ? firstSteps()
+        : empty(
+            tab === 'all' ? '今日の対応はありません' : '該当する案件はありません',
+            tab !== 'all' ? '「すべて」で他の対応を確認できます。' : '',
+          );
+  const ranked = sortedTeam(lm).filter((u) => u.id !== SELF);
+  const shown = [manager(), ...ranked.slice(0, 5)];
+  return `<section class="metrics" aria-label="課全体の未完了案件の集計">${cards.map(([k, l]) => `<button class="metric ${k}" ${cmd('metric', k)} title="${l}を表示"><span><span class="label">${l}</span><span class="metric-value"><span class="num">${g[k].length}</span><small>件</small></span></span>${art(k)}</button>`).join('')}</section>
+      <div class="dash ${list.length >= 7 ? 'dense' : list.length === 6 ? 'balanced' : ''}"><section class="panel" id="actions">${sec('今日の対応', 'checklist', `<div class="scope" role="group" aria-label="今日の対応の表示範囲">${scope}</div>`)}<div class="tabbar${mine ? ' personal' : ''}">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" ${cmd('tab', k)} aria-pressed="${tab === k}">${l}<span class="count num">${g[k].length}</span></button>`).join('')}${sort}</div>
+      <div class="actionlist" aria-label="${mine ? '自分の担当' : '課全体'}の案件">${list.map((t) => actionRow(t, tm)).join('') || hint}</div></section>
+      <aside class="right"><section class="panel">${sec('担当別の負荷', 'users', members().length ? btn('nav', '詳しく見る', 'text', '', 'load') : btn('startStaff', '職員を追加', 'text', 'plus'))}<div class="board-load">${shown.map((u) => personline(u, tm, lm)).join('')}<div class="load-foot">${icon('info', 16)}${ranked.length > 5 ? '自分と負荷が高い職員5人 / 職員' + ranked.length + '人' : '負荷の目安　軽 1点 ・ 中 2点 ・ 重 3点'}</div></div></section>
       <section class="panel">${sec('直近の重要日程', 'calendar', openEvents().length ? btn('nav', 'すべて見る', 'text', '', 'schedule') : btn('addevent', '日程を追加', 'text', 'plus'))}<div class="soon">${
         openEvents()
           .slice(0, 3)
@@ -3793,27 +3983,35 @@ function firstSteps() {
   const hasTeam = members().length > 0;
   return `<div class="welcome">
    <div class="welcomeArt">${art(hasTeam ? 'open' : 'ask').replaceAll('paint', 'landing')}</div>
-   <h2>${hasTeam ? '最初の依頼を記録しましょう' : 'まずは担当する職員を追加しましょう'}</h2>
-   <p>${hasTeam ? '件名だけでも登録できます。期限を決めると、途中で確認する日を提案します。' : '職員の名前だけで始められます。職員のログインやメールアドレスは不要です。'}</p>
-   <div class="flex wrap center">${hasTeam ? btn('new', '依頼を登録', 'btn primary', 'plus') : btn('startStaff', '職員を追加', 'btn primary', 'plus')}
+   <h2>${hasTeam ? '最初の案件を記録しましょう' : '自分の仕事や職員を登録しましょう'}</h2>
+   <p>${hasTeam ? '件名だけでも登録できます。期限を決めると、途中で確認する日を提案します。' : '自分の仕事は名簿への登録不要です。職員への依頼は名前だけで始められます。'}</p>
+   <div class="flex wrap center">${hasTeam ? btn('new', '案件を登録', 'btn primary', 'plus') : btn('startStaff', '職員を追加', 'btn primary', 'plus')}
+   ${!hasTeam ? btn('newfor', '自分の仕事を登録', 'btn tonal', 'user', SELF) : ''}
    ${!demo ? btn('sample', 'サンプルで試す', 'btn outline') : ''}</div></div>`;
 }
 function actionRow(t, tm) {
-  const me = t.state === 'me',
-    none = !t.owner;
-  const sub = me
-    ? '自分の確認待ち'
-    : t.state === 'wait'
-      ? t.other + 'の回答待ち'
-      : none
-        ? '担当者を決めてください'
-        : '進捗を確認';
-  return `<div class="actionrow"><button class="rowmain plain" ${cmd('detail', t.id)} title="${esc(t.title)}の詳細">${av(t.owner, tm)}<span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="rowmeta"><span class="cut">${esc(nameOf(t.owner, tm))}</span><i class="bar"></i><span class="cut">${esc(sub)}</span></span></span>${when(t)}</button>${btn(none ? 'move' : 'log', none ? '割り振る' : me ? '確認する' : '声かけ', 'act ' + (me ? '' : none ? 'none' : 'ask'), none ? 'users' : me ? 'verify' : 'chat', t.id)}</div>`;
+  let sub = '進捗を確認';
+  let action = btn('log', '声かけ', 'act ask', 'chat', t.id);
+  if (t.state === 'self') {
+    sub = t.plan === db.day ? '今日やる' : '自分の作業';
+    action =
+      tab === 'later'
+        ? btn('plan', '今日やる', 'act own', 'plus', t.id)
+        : btn('log', '進捗を記録', 'act own', 'edit', t.id);
+  } else if (t.state === 'me') {
+    sub = '自分の確認待ち';
+    action = btn('log', '確認する', 'act', 'verify', t.id);
+  } else if (t.state === 'wait') {
+    sub = t.other + 'の回答待ち' + (tab === 'later' ? ' ・ ' + md(t.check) + 'に確認' : '');
+    action = btn('log', '回答を確認', 'act ask', 'chat', t.id);
+  } else if (!t.owner) {
+    sub = '担当者を決めてください';
+    action = btn('move', '割り振る', 'act none', 'users', t.id);
+  }
+  return `<div class="actionrow"><button class="rowmain plain" ${cmd('detail', t.id)} title="${esc(t.title)}の詳細">${av(t.owner, tm)}<span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="rowmeta"><span class="cut">${esc(nameOf(t.owner, tm))}</span><i class="bar"></i><span class="cut">${esc(sub)}</span></span></span>${when(t)}</button>${action}</div>`;
 }
 function sortedTeam(lm = loadIndex()) {
-  return members().sort(
-    (a, b) => (lm.get(b.id)?.score || 0) / b.cap - (lm.get(a.id)?.score || 0) / a.cap,
-  );
+  return assignees().sort((a, b) => (lm.get(b.id)?.score || 0) / b.cap - (lm.get(a.id)?.score || 0) / a.cap);
 }
 const meter = (n, cap) =>
   `<span class="bartrack" aria-hidden="true"><span style="--level:${Math.min(100, (n / cap) * 100)}%"></span></span>`;
@@ -3825,12 +4023,12 @@ function personline(u, tm, lm = loadIndex()) {
     level = rank(n, c),
     count = st?.tasks.length || 0,
     work = st?.work || 0;
-  return `<button class="personline ${level}" ${cmd('staff', u.id)} title="${esc(u.name)}　${rankname(n, c)}　作業中 ${work}件">${who(u.id, tm)}${meter(n, c)}${points(n, c)}<span class="ncount">${count}件</span></button>`;
+  return `<button class="personline ${level}" ${cmd('staff', u.id)} title="${esc(assigneeName(u))}　${rankname(n, c)}　作業中 ${work}件">${who(u.id, tm)}${meter(n, c)}${points(n, c)}<span class="ncount">${count}件</span></button>`;
 }
 const teamOptions = () =>
-  (filter.set === 'done' ? db.team : members()).map((u) => [
+  [manager(), ...(filter.set === 'done' ? db.team : members())].map((u) => [
     u.id,
-    u.name + (u.archived ? '（候補外）' : ''),
+    assigneeName(u) + (u.archived ? '（候補外）' : ''),
   ]);
 function caseView() {
   return `<section class="panel pad stack" style="margin-bottom:19px"><div class="filters"><label class="searchbox">${icon('search')}<input type="search" id="query" placeholder="件名・担当者・回答待ちの相手・メモを検索" aria-label="案件を検索" maxlength="100" value="${esc(filter.query)}"></label>${optSel('fowner', [['', '担当者すべて'], ['none', '未割当'], ...teamOptions()], filter.owner, '担当者')}${optSel('fstate', [['', 'ボールの所在'], ...Object.entries(roles).filter(([k]) => k !== 'done')], filter.state, 'ボールの所在', filter.set === 'done' ? 'disabled' : '')}${optSel(
@@ -3904,13 +4102,15 @@ function cases() {
   }
   if (mode === 'board' && !finished) {
     const lanes = ['work', 'me', 'wait'];
+    if (list.some((t) => t.state === 'self')) lanes.unshift('self');
     if (list.some((t) => !t.owner)) lanes.push('none');
-    $('records').innerHTML = `<div class="lanes" style="--n:${lanes.length}">${lanes
-      .map((k) => {
-        const ls = list.filter((t) => t.state === k);
-        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner, tm)}${when(t)}</span>${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
-      })
-      .join('')}</div>`;
+    $('records').innerHTML =
+      `<div class="lanes${lanes.length >= 4 ? ' many' : ''}" style="--n:${lanes.length}">${lanes
+        .map((k) => {
+          const ls = list.filter((t) => t.state === k);
+          return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner, tm)}${when(t)}</span>${t.state === 'self' && t.plan === db.day ? tag('今日やる', 'purple') : ''}${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
+        })
+        .join('')}</div>`;
     return;
   }
   const shown = list.slice(0, listLimit);
@@ -3924,15 +4124,11 @@ function loadView() {
   const tm = teamIndex(),
     lm = loadIndex(),
     un = lm.get('')?.tasks || [];
-  if (!members().length)
-    return `<section class="panel pad">${empty('担当候補を登録しましょう', '職員名と負荷の目安を登録すると、ここから担当の内訳を確認できます。', 'users')}
- <div class="flex wrap center">${btn('startStaff', '職員を追加', 'btn primary', 'plus')}${db.team.length ? btn('team', '候補に戻す', 'btn outline') : ''}</div>
- ${un.length ? '<div class="part"><h3>未割当</h3>' + un.map(staffTask).join('') + '</div>' : ''}</section>`;
   const ordered = sortedTeam(lm);
   if (!person(staff, tm) || person(staff, tm).archived) staff = ordered[0].id;
   const sel = person(staff, tm),
     ls = (lm.get(staff)?.tasks || []).slice().sort(deadline);
-  return `<div class="tools"><p class="sub">未完了案件の重さを合計します。軽 1点、中 2点、重 3点。目安点は職員ごとに変更できます。</p><div class="flex wrap">${btn('team', '職員の管理', 'btn outline sm', 'settings')}${btn('startStaff', '職員を追加', 'btn tonal sm', 'plus')}</div></div>
+  return `<div class="tools"><p class="sub">未完了案件の重さを合計します。軽 1点、中 2点、重 3点。自分の確認待ちも主担当だけに加算します。</p><div class="flex wrap">${btn('team', '職員の管理', 'btn outline sm', 'settings')}${btn('startStaff', '職員を追加', 'btn tonal sm', 'plus')}</div></div>
       <div class="stafflayout"><section class="panel" style="padding:10px">${ordered
         .map((u) => {
           const st = lm.get(u.id),
@@ -3945,11 +4141,11 @@ function loadView() {
         .join(
           '',
         )}<div class="strip" style="margin:8px">目安の8割から「注意」、目安以上は「高め」です。回答や決裁を待つ案件も含めて、割り振りの参考にしてください。</div></section>
-      <div class="stack"><section class="panel pad"><div class="between wrap"><h2 class="flex">${av(staff, tm)}${esc(sel.name)}<span class="sub">${ls.length}件</span></h2>${btn('newfor', 'この人に依頼', 'btn tonal sm', 'plus', staff)}</div>
-      <div class="chips" style="margin:16px 0 20px">${['work', 'me', 'wait'].map((k) => tag(roles[k] + ' ' + ls.filter((t) => t.state === k).length + '件', k === 'work' ? 'green' : k === 'me' ? '' : 'purple')).join('')}</div>${ls.map(staffTask).join('') || empty('担当案件はありません')}</section>${un.length ? `<section class="panel pad"><h3 style="margin-bottom:15px">未割当　${un.length}件</h3>${un.map(staffTask).join('')}</section>` : ''}</div></div>`;
+      <div class="stack"><section class="panel pad"><div class="between wrap"><h2 class="flex">${av(staff, tm)}${esc(assigneeName(sel))}<span class="sub">${ls.length}件</span></h2><div class="flex wrap">${staff === SELF ? btn('profile', '目安点を変更', 'text') : ''}${btn('newfor', staff === SELF ? '自分の仕事を登録' : 'この人に依頼', 'btn tonal sm', 'plus', staff)}</div></div>
+      <div class="chips" style="margin:16px 0 20px">${(staff === SELF ? ['self', 'wait'] : ['work', 'me', 'wait']).map((k) => tag(roles[k] + ' ' + ls.filter((t) => t.state === k).length + '件', k === 'work' ? 'green' : k === 'me' ? '' : 'purple')).join('')}</div>${ls.map(staffTask).join('') || empty('担当案件はありません')}</section>${un.length ? `<section class="panel pad"><h3 style="margin-bottom:15px">未割当　${un.length}件</h3>${un.map(staffTask).join('')}</section>` : ''}</div></div>`;
 }
 function staffTask(t) {
-  return `<div class="stafftask"><button class="grow" ${cmd('detail', t.id)}><span class="rowtitle linkitem">${esc(t.title)}</span><span class="mark">${weights[t.w]}・${t.w}点　｜　${roles[t.state]}${t.other ? '（' + esc(t.other) + '）' : ''}</span></button>${when(t)}${btn('move', t.owner ? '担当変更' : '割り振る', 'btn outline sm', '', t.id)}</div>`;
+  return `<div class="stafftask"><button class="grow" ${cmd('detail', t.id)}><span class="rowtitle linkitem">${esc(t.title)}</span><span class="mark">${weights[t.w]}・${t.w}点　｜　${roles[t.state]}${t.other ? '（' + esc(t.other) + '）' : ''}</span></button>${when(t)}${btn('move', isMine(t) ? '職員に任せる' : t.owner ? '担当変更' : '割り振る', 'btn outline sm', '', t.id)}</div>`;
 }
 function eventView() {
   const done = evSet === 'done',
@@ -4108,6 +4304,26 @@ const area = (id, value = '', hint = '', max = 1000) =>
 const val = (id) => $(id)?.value.trim() || '';
 const headline = (t) => `<div class="titlecard"><h3 class="break">${esc(t.title)}</h3>
       <div class="flex wrap sub">${stateTag(t)}<span class="break">${t.owner ? esc(nameOf(t.owner)) : ''}${t.other ? ' ・ ' + esc(t.other) : ''}</span><span>期限　${shortDate(t.due)}</span></div></div>`;
+// 「今日やる」は主担当が自分の作業だけ。最終期限を迎えた案件は外せない。
+function togglePlan(id) {
+  const t = task(id);
+  if (t?.state !== 'self') return;
+  if (db.day !== activeDay()) {
+    closeDialog();
+    refreshDate();
+    detail(id);
+    return error('日付が変わりました。今日の作業を確認してください。');
+  }
+  if (dueNow(t)) return;
+  const selected = t.plan !== db.day;
+  commit(
+    () => (task(id).plan = selected ? db.day : ''),
+    selected ? '今日の作業に追加しました' : '今日の作業から外しました',
+    null,
+    id,
+  );
+}
+
 function detail(id) {
   const t = task(id);
   if (!t) return;
@@ -4125,13 +4341,14 @@ function detail(id) {
           id,
         );
   const body = `<div class="chips">${stateTag(t)}${tag(t.kind, 'gray')}${tag(weights[t.w] + '・' + t.w + '点', t.w === 3 ? 'yellow' : 'gray')}</div><h2 class="bigtitle break">${esc(t.title)}</h2><dl class="facts">
- <dt>担当者</dt><dd class="between">${who(t.owner)}${!done && t.owner ? btn('move', '担当変更', 'text', 'swap', id) : ''}</dd>
- <dt>依頼日</dt><dd>${fullDate(t.asked)}</dd>
+ <dt>担当者</dt><dd class="between">${who(t.owner)}${!done && t.owner ? btn('move', isMine(t) ? '職員に任せる' : '担当変更', 'text', 'swap', id) : ''}</dd>
+ ${t.state === 'self' ? `<dt>今日の作業</dt><dd>${dueNow(t) ? '期限のため自動表示' : btn('plan', t.plan === db.day ? '今日の作業から外す' : '今日やる', 'text', t.plan === db.day ? 'close' : 'plus', id)}</dd>` : ''}
+ <dt>登録日</dt><dd>${fullDate(t.asked)}</dd>
  <dt>最終期限</dt><dd class="flex wrap">${fullDate(t.due)} ${!done && t.due && days(t.due) <= 0 ? tag(days(t.due) === 0 ? '本日期限' : -days(t.due) + '日超過', 'red') : ''}</dd>
  ${t.other ? `<dt>回答待ちの相手</dt><dd>${esc(t.other)}</dd>` : ''}
  ${t.check ? `<dt>次回確認日</dt><dd>${fullDate(t.check)} ${ask(t) ? tag('声かけ対象', 'green') : ''}</dd>` : ''}
  ${done ? `<dt>完了日</dt><dd>${fullDate(t.closed)}</dd>` : ''}
- </dl><div class="part"><h3>依頼メモ</h3>${t.note ? '<p class="note">' + esc(t.note) + '</p>' : '<p class="sub">メモなし</p>'}</div>
+ </dl><div class="part"><h3>案件メモ</h3>${t.note ? '<p class="note">' + esc(t.note) + '</p>' : '<p class="sub">メモなし</p>'}</div>
  <div class="part"><div class="between"><h3>関連する重要日程</h3>${btn('addevent', '日程を追加', 'text', 'plus', id)}</div>${evs.map((e) => `<button class="lineevt" ${cmd('event', e.id)}>${e.done ? tag('確認済み', 'gray') : etag(e.kind)}<span class="grow cut">${esc(e.title)}</span><span class="sub">${shortDate(e.date)}</span>${icon('right', 17)}</button>`).join('') || '<p class="sub">日程は登録されていません。</p>'}</div>
  <div class="part"><h3>対応履歴</h3>
       <div class="history">${[...t.history]
@@ -4160,7 +4377,7 @@ function forecast(oldId, id, oldW, w) {
       const who = person(k),
         n = score(k),
         future = n + (id === k ? w : 0) - (oldId === k ? oldW : 0);
-      return `<div class="between"><span class="cut">${esc(who.name)}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
+      return `<div class="between"><span class="cut">${esc(assigneeName(who))}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
     })
     .join('');
 }
@@ -4190,41 +4407,52 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
   let owner = t ? t.owner : prefill,
     w = t?.w || 2,
     manual = !!t?.check,
-    lastState = t?.state && t.state !== 'none' ? t.state : 'work';
+    planDay = activeDay(),
+    lastState = t?.state || 'work';
+  const lm = loadIndex();
+  const pointsOf = (u) => lm.get(u.id)?.score || 0;
   const candidate = newMember();
   const surname = (u) => u.name.split(/[\s　]/)[0];
   const shortName = (u) =>
-    db.team.some((v) => v.id !== u.id && surname(v) === surname(u)) ? u.name : surname(u);
+    surname(u) === '自分' || db.team.some((v) => v.id !== u.id && surname(v) === surname(u))
+      ? assigneeName(u)
+      : surname(u);
   const ownerOpts = () => [
     ['', '未割当'],
-    ...members().map((u) => [u.id, u.name + '　' + score(u.id) + ' / ' + u.cap + '点']),
+    ...[manager(), ...members()].map((u) => [
+      u.id,
+      assigneeName(u) + '　' + pointsOf(u) + ' / ' + u.cap + '点',
+    ]),
   ];
   const body = `<div class="formgrid">${field('件名', input('title', t?.title, '例　議会答弁の素案を作成'), '必須')}
  <div class="group"><div class="label">担当者${db.team.length < 500 ? btn('inlineMember', '職員を追加', 'text', 'plus') : '<small>現在の負荷</small>'}</div><div id="pickers"></div>
  <div id="inlineField" hidden>${field('新しい職員の表示名', input('inlineName', '', '例　田中 葵', 24), '案件と一緒に登録')}</div><div class="forecast strip" id="forecast"></div></div>
  <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
- <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}</div>
- <details ${isEdit ? 'open' : ''} id="more"><summary>依頼日・種別・ボールの所在・メモ</summary><div class="formgrid">
- <div class="fields">${field('依頼日', date('asked', t?.asked || activeDay()))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
+ <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}
+ <div class="group" id="planArea" hidden><div class="label">作業の予定</div>
+ <label class="planbox"><input type="checkbox" id="planToday" ${t?.state !== 'self' || t.plan === planDay ? 'checked' : ''}>今日やる</label>
+ <div class="datehints" id="planHint"></div></div></div>
+ <details ${isEdit ? 'open' : ''} id="more"><summary>登録日・種別・ボールの所在・メモ</summary><div class="formgrid">
+ <div class="fields">${field('登録日', date('asked', t?.asked || activeDay()))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
  <div class="fields">${field(
    'ボールの所在',
-   optSel(
-     'state',
-     [
-       ['work', roles.work],
-       ['me', roles.me],
-       ['wait', roles.wait],
-     ],
-     t?.state || 'work',
-   ),
+   optSel('state', [], ''),
  )}<div id="otherArea">${field('回答を待つ相手先', input('other', t?.other, '例　財政課', 60), '必須')}</div></div>
- ${field('依頼メモ', area('note', t?.note, '確認したいポイントなど'))}</div></details></div>`;
+ ${field('案件メモ', area('note', t?.note, '確認したいポイントなど'))}</div></details></div>`;
+  function refreshPlan() {
+    const forced = dueNow({ due: val('due') }, activeDay());
+    $('planToday').disabled = forced;
+    $('planToday').closest('label').hidden = forced;
+    $('planHint').textContent = forced
+      ? '期限を迎えているため、今日の対応に表示します。'
+      : '当日だけ「今日の対応」に表示します。';
+  }
   function refresh() {
     if (members().length <= 6) {
-      $('pickers').innerHTML = `<div class="pick">${members()
+      $('pickers').innerHTML = `<div class="pick">${assignees()
         .map(
           (u) =>
-            `<button type="button" class="${owner === u.id ? 'on' : ''}" ${cmd('pickowner', u.id)} aria-pressed="${owner === u.id}" title="${esc(u.name)}　${score(u.id)} / ${u.cap}点">${av(u.id)}${esc(shortName(u))}<small>${score(u.id)}点</small></button>`,
+            `<button type="button" class="${owner === u.id ? 'on' : ''}" ${cmd('pickowner', u.id)} aria-pressed="${owner === u.id}" title="${esc(assigneeName(u))}　${pointsOf(u)} / ${u.cap}点">${av(u.id)}${esc(shortName(u))}<small>${pointsOf(u)}点</small></button>`,
         )
         .join(
           '',
@@ -4248,20 +4476,16 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     const inlineButton = modal.querySelector('[data-do="inlineMember"]');
     if (inlineButton)
       inlineButton.innerHTML = adding ? '登録済みの職員から選ぶ' : icon('plus', 18) + '職員を追加';
-    $('state').disabled = !owner && !adding;
-    if (!owner && !adding) {
-      const curState = val('state');
-      if (curState && curState !== 'none') lastState = curState;
-      $('state').innerHTML = opt([['none', '未割当']], 'none');
-    } else if (val('state') === 'none')
-      $('state').innerHTML = opt(
-        [
-          ['work', roles.work],
-          ['me', roles.me],
-          ['wait', roles.wait],
-        ],
-        lastState,
-      );
+    const dest = adding ? candidate.id : owner;
+    const personal = dest === SELF;
+    const available = !dest ? ['none'] : personal ? ['self', 'wait'] : ['work', 'me', 'wait'];
+    $('state').disabled = !dest;
+    $('state').innerHTML = opt(
+      available.map((k) => [k, roles[k]]),
+      assignedState(dest, lastState),
+    );
+    $('planArea').hidden = val('state') !== 'self';
+    refreshPlan();
     $('otherArea').hidden = val('state') !== 'wait';
     $('forecast').innerHTML = adding
       ? '新しい職員の負荷は ' + w + ' / 10点になります。'
@@ -4278,7 +4502,8 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       if (issue) return error(issue[0], 'inlineName');
       ownerAtSave = candidate.id;
     }
-    const assignee = adding ? candidate.name : nameOf(ownerAtSave);
+    const assignee = adding ? assigneeName(candidate) : nameOf(ownerAtSave);
+    const day = activeDay();
     const state = ownerAtSave ? val('state') : 'none',
       now = {
         id: t?.id || uniq(),
@@ -4289,13 +4514,21 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         asked: val('asked'),
         due: val('due'),
         check: needs(state) ? val('check') : '',
+        plan: state === 'self' && $('planToday').checked && !dueNow({ due: val('due') }, day) ? day : '',
         other: state === 'wait' ? val('other') : '',
         kind: val('kind'),
         note: val('note'),
         closed: '',
         history: t ? t.history.slice() : [],
       };
-    const day = activeDay();
+    if (now.plan && planDay !== day) {
+      planDay = day;
+      refreshPlan();
+      return error(
+        '日付が変わりました。「今日やる」の選択を確認してから、もう一度保存してください。',
+        'planToday',
+      );
+    }
     if (staleAutoCheck(manual, false, now.due, state)) return;
     const err = problem(now, day);
     if (err) {
@@ -4315,7 +4548,18 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     }
     const yr = day.slice(0, 4);
     const changes = [];
-    if (!t) changes.push(ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録');
+    if (!t)
+      changes.push(
+        ownerAtSave === SELF ? '自分の担当で登録' : ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録',
+      );
+    if (
+      t?.state === 'self' &&
+      state === 'self' &&
+      !dueNow(now, day) &&
+      now.plan !== t.plan &&
+      (t.plan === day || now.plan)
+    )
+      changes.push(now.plan ? '今日の作業に追加' : '今日の作業から外す');
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
     if (t && now.due !== t.due) {
@@ -4325,10 +4569,13 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         (t.due && now.due && t.due.slice(0, 4) !== now.due.slice(0, 4));
       changes.push('最終期限　' + histDate(t.due, yr, false, fy) + ' → ' + histDate(now.due, yr, false, fy));
     }
-    if (t && now.asked !== t.asked) changes.push('依頼日を' + histDate(now.asked, yr) + 'に変更');
+    if (t && now.asked !== t.asked) changes.push('登録日を' + histDate(now.asked, yr) + 'に変更');
     if (t && t.title !== now.title) changes.push('件名を「' + now.title + '」に変更');
-    if (t && (t.note !== now.note || t.kind !== now.kind)) changes.push('依頼内容を編集');
-    if ((!t && state !== 'work' && ownerAtSave) || (t && (t.state !== state || t.other !== now.other)))
+    if (t && (t.note !== now.note || t.kind !== now.kind)) changes.push('案件内容を編集');
+    if (
+      (!t && state !== 'work' && state !== 'self' && ownerAtSave) ||
+      (t && (t.state !== state || t.other !== now.other))
+    )
       changes.push((now.other ? now.other + 'の' : '') + roles[state] + 'に変更');
     if (now.check && t?.check !== now.check) changes.push('次回確認　' + histDate(now.check, yr, true));
     if (!changes.length) return closeDialog();
@@ -4341,9 +4588,11 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       },
       t
         ? '案件を更新しました'
-        : ownerAtSave
-          ? assignee + 'さんへの依頼を登録しました' + (now.check ? '　次回 ' + md(now.check) : '')
-          : '未割当で登録しました',
+        : ownerAtSave === SELF
+          ? '自分の担当で登録しました'
+          : ownerAtSave
+            ? assignee + 'さんへの依頼を登録しました' + (now.check ? '　次回 ' + md(now.check) : '')
+            : '未割当で登録しました',
       () => {
         if (!t) {
           if (!ownerAtSave) {
@@ -4351,14 +4600,17 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
             tab = 'all';
           } else if (page === 'load') staff = ownerAtSave;
           else if (page === 'list') filter = initFilters();
-          else if (page === 'home') tab = 'all';
+          else if (page === 'home') {
+            if (personalScope() && isMine(now)) tab = inHome(now) ? 'mine' : 'later';
+            else tab = 'all';
+          }
         }
       },
       now.id,
     );
   }
   dialog(
-    isEdit ? '依頼を編集' : '依頼を登録',
+    isEdit ? '案件を編集' : '案件を登録',
     body,
     cancel() + submit(isEdit ? '変更を保存' : '登録する'),
     save,
@@ -4373,6 +4625,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     }
     if (key === 'pickowner' || key === 'pickperson') owner = x;
     if (key === 'weight') w = +x;
+    if (key === 'planToday') planDay = activeDay();
     if (key === 'state' && x !== 'none') lastState = x;
     if (key === 'check') manual = true;
     if (key === 'auto') manual = false;
@@ -4382,6 +4635,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         modal.querySelector('[data-do="' + key + '"][data-id="' + x + '"]')?.focus({ preventScroll: true });
       if (key === 'pickperson') $('pickperson')?.focus({ preventScroll: true });
     }
+    if (key === 'due') refreshPlan();
     if (['due', 'check', 'auto'].includes(key)) refreshCheck(manual);
   };
   refresh();
@@ -4428,26 +4682,63 @@ function moveTask(id, isDetail = false) {
   const choices = sortedTeam(lm)
     .reverse()
     .filter((u) => u.id !== t.owner)
-    .map((u) => [u.id, u.name + '　' + (lm.get(u.id)?.score || 0) + ' / ' + u.cap + '点']);
-  if (!choices.length)
-    return editTask(id, '', db.team.length < 500, isDetail ? () => detail(id) : null);
+    .map((u) => [
+      u.id,
+      (u.id === SELF ? '自分で引き取る' : assigneeName(u)) +
+        '　' +
+        (lm.get(u.id)?.score || 0) +
+        ' / ' +
+        u.cap +
+        '点',
+    ]);
+  const back = isDetail ? () => detail(id) : null;
+  const addStaff = () => editTask(id, '', db.team.length < 500, back);
+  if (!choices.length) return addStaff();
   const body =
     headline(t) +
-    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
+    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}
+    ${db.team.length < 500 ? btn('addForMove', '職員を追加して割り振る', 'text', 'plus') : ''}
+    <div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>
+    <div class="sub" id="moveNote"></div>${setupCheck('')}</div>`;
+  let manual = false;
+  // 自分の作業から職員に任せるとき、または未割当から職員に依頼するときだけ日付を提案。
+  const newCheck = (dest) => !!dest && dest !== SELF && ['none', 'self'].includes(t.state);
+  function refresh() {
+    const dest = val('dest');
+    $('forecast').innerHTML = dest
+      ? forecast(t.owner, dest, t.w, t.w)
+      : '担当者を選ぶと変更前後の負荷を表示します。';
+    const state = assignedState(dest, t.state);
+    $('moveNote').textContent = !dest
+      ? ''
+      : state === 'self'
+        ? '自分の作業として今日の対応に追加します。次回確認日は不要です。'
+        : state === 'wait'
+          ? '回答待ちの相手先と次回確認日を引き継ぎます。'
+          : newCheck(dest)
+            ? '職員に進捗を聞く日を決めます。'
+            : 'ボールの所在と次回確認日を引き継ぎます。';
+    refreshCheck(manual, false, t.due, newCheck(dest) ? 'work' : 'none');
+  }
   dialog(
-    t.owner ? '担当を変更' : '担当を割り振る',
+    isMine(t) ? '職員に任せる' : t.owner ? '担当を変更' : '担当を割り振る',
     body,
     cancel() + submit(t.owner ? '変更する' : '割り振る'),
     () => {
       const dest = val('dest');
-      if (!person(dest)) return error('新しい担当者を選んでください。', 'dest');
-      const now = { ...t, owner: dest };
-      if (!t.owner) {
-        if (staleAutoCheck(manual, false, t.due, 'work')) return;
-        now.state = 'work';
-        now.check = val('check');
-      }
+      const target = person(dest);
+      if (!target || target.archived || dest === t.owner)
+        return error('新しい担当者を選んでください。', 'dest');
+      if (newCheck(dest) && staleAutoCheck(manual, false, t.due, 'work')) return;
       const day = activeDay();
+      const state = assignedState(dest, t.state);
+      const now = {
+        ...t,
+        owner: dest,
+        state,
+        check: newCheck(dest) ? val('check') : needs(state) ? t.check : '',
+        plan: state === 'self' ? day : '',
+      };
       const err = problem(now, day);
       if (err) return error(err, 'check');
       const text =
@@ -4455,52 +4746,54 @@ function moveTask(id, isDetail = false) {
         nameOf(t.owner) +
         ' → ' +
         nameOf(dest) +
-        (t.owner ? '' : '　次回確認 ' + histDate(now.check, day.slice(0, 4), true));
+        (state === t.state ? '' : '　／　' + roles[state]) +
+        (newCheck(dest) ? '　次回確認 ' + histDate(now.check, day.slice(0, 4), true) : '');
       commit(
         () => {
           Object.assign(task(id), now, { history: [...t.history, { date: day, text, memo: '' }] });
         },
-        nameOf(dest) + 'さんに割り振りました',
+        dest === SELF ? '自分の担当に変更しました' : nameOf(dest) + 'さんに割り振りました',
+        null,
+        id,
       );
     },
-    { back: isDetail ? () => detail(id) : null, focus: 'dest' },
+    { back, focus: 'dest' },
   );
-  let manual = false;
-  changeFn = (k, x) => {
-    if (k === 'dest')
-      $('forecast').innerHTML = x
-        ? forecast(t.owner, x, t.w, t.w)
-        : '担当者を選ぶと変更前後の負荷を表示します。';
-    if (k === 'check' || k === 'auto') {
-      manual = k === 'check';
-      refreshCheck(manual, false, t.due, 'work');
-    }
+  changeFn = (k) => {
+    if (k === 'addForMove') return addStaff();
+    if (k === 'check' || k === 'auto') manual = k === 'check';
+    if (['dest', 'check', 'auto'].includes(k)) refresh();
   };
-  if (!t.owner) refreshCheck(false, false, t.due, 'work');
+  refresh();
 }
 function logTask(id, isDetail = false) {
   const t = task(id);
   if (!t || t.state === 'done' || t.state === 'none') return;
-  const me = t.state === 'me',
+  const own = isMine(t),
+    me = t.state === 'me',
     ext = t.state === 'wait';
   let s = me ? 'done' : t.state,
     manual = false;
-  const choices = [
-    ['work', me ? '担当者に戻す' : '担当者が作業', 'user'],
-    ['me', me ? '確認を続ける' : '自分が確認', 'list'],
-    ['wait', '回答待ち', 'chat'],
-    ['done', '完了にする', 'verify'],
-  ];
+  const choices = own
+    ? [
+        ['self', ext ? '自分の作業に戻す' : '作業を続ける', 'edit'],
+        ['wait', '回答待ち', 'chat'],
+        ['done', '完了にする', 'verify'],
+      ]
+    : [
+        ['work', me ? '担当者に戻す' : '担当者が作業', 'user'],
+        ['me', me ? '確認を続ける' : '自分が確認', 'list'],
+        ['wait', '回答待ち', 'chat'],
+        ['done', '完了にする', 'verify'],
+      ];
   const body =
     headline(t) +
     `<div class="formgrid">${t.note ? '<p class="sub break">' + esc(t.note) + '</p>' : ''}<div class="group"><div class="label">次に動く人・状態</div>
       <div id="states" class="choice"></div></div>
-      <div id="otherArea">${field('回答を待つ相手先', input('other', t.other, '例　財政課', 60), '必須')}</div>${setupCheck('', true)}${field(me ? '確認結果・申し送り' : '声かけ・進捗メモ', area('memo', '', me ? '例　内容を確認。数値の出典を追記してもらう。' : '例　残り2課の回答を待っている。明日もう一度確認する。', 500), '任意')}<div class="sub" id="loghint"></div></div>`;
+      <div id="otherArea">${field('回答を待つ相手先', input('other', t.other, '例　財政課', 60), '必須')}</div>${setupCheck('', true)}${field(own ? '進捗メモ' : me ? '確認結果・申し送り' : '声かけ・進捗メモ', area('memo', '', own ? '例　説明資料の原案を作成。次は数値を確認する。' : me ? '例　内容を確認。数値の出典を追記してもらう。' : '例　残り2課の回答を待っている。明日もう一度確認する。', 500), '任意')}<div class="sub" id="loghint"></div></div>`;
   function refresh() {
     $('states').innerHTML = choices
-      .map(([k, l, ic]) =>
-        btn('newstate', l, k === s ? 'on' : '', ic, k, 'aria-pressed="' + (k === s) + '"'),
-      )
+      .map(([k, l, ic]) => btn('newstate', l, k === s ? 'on' : '', ic, k, 'aria-pressed="' + (k === s) + '"'))
       .join('');
     $('otherArea').hidden = s !== 'wait';
     refreshCheck(manual, true, t.due, s);
@@ -4511,7 +4804,7 @@ function logTask(id, isDetail = false) {
     modal.querySelector('[type=submit]').textContent = s === 'done' ? '記録して完了' : '記録する';
   }
   dialog(
-    me ? '確認結果を記録' : ext ? '回答状況を記録' : '声かけを記録',
+    me ? '確認結果を記録' : ext ? '回答状況を記録' : own ? '自分の進捗を記録' : '声かけを記録',
     body,
     cancel() + submit('記録する'),
     () => {
@@ -4520,6 +4813,7 @@ function logTask(id, isDetail = false) {
       const next = {
         ...t,
         state: s,
+        plan: s === 'self' ? (ext ? day : t.plan) : '',
         other: s === 'wait' ? val('other') : '',
         check: needs(s) ? val('check') : '',
         closed: s === 'done' ? day : '',
@@ -4528,7 +4822,7 @@ function logTask(id, isDetail = false) {
       if (err) return error(err, s === 'wait' && !next.other ? 'other' : 'check');
       const memo = val('memo'),
         desc =
-          (me ? '確認結果' : ext ? '回答状況を確認' : '声かけを記録') +
+          (me ? '確認結果' : ext ? '回答状況を確認' : own ? '進捗を記録' : '声かけを記録') +
           '　／　' +
           (next.other ? next.other + 'の' : '') +
           roles[s] +
@@ -4541,7 +4835,9 @@ function logTask(id, isDetail = false) {
           ? '記録して案件を完了しました'
           : next.check
             ? '記録しました。次回確認は' + shortDate(next.check) + 'です'
-            : '自分の確認待ちにしました',
+            : s === 'self'
+              ? '自分の作業を記録しました'
+              : '自分の確認待ちにしました',
       );
     },
     { back: isDetail ? () => detail(id) : null },
@@ -4591,15 +4887,18 @@ function reopen(id) {
     () => {
       const t = task(id);
       t.closed = '';
-      t.state = 'work';
-      t.check = suggest(t.due, true);
+      t.state = assignedState(t.owner, 'work');
+      t.plan = isMine(t) ? db.day : '';
+      t.check = isMine(t) ? '' : suggest(t.due, true);
       t.history.push({
         date: db.day,
-        text: '案件を再開　／　次回 ' + histDate(t.check, db.day.slice(0, 4), true),
+        text: isMine(t)
+          ? '自分の作業を再開'
+          : '案件を再開　／　次回 ' + histDate(t.check, db.day.slice(0, 4), true),
         memo: '',
       });
     },
-    '担当者作業中に戻しました',
+    isMine(t) ? '自分の作業を再開しました' : '担当者作業中に戻しました',
     () => {
       if (page === 'list') filter = initFilters();
     },
@@ -4694,7 +4993,7 @@ function dayDialog() {
       if (!validDate(d) || d > '2199-12-20')
         return error('基準日は1900年1月1日から2199年12月20日の範囲で入力してください。', 'simday');
       const min = db.tasks.reduce(
-        (n, t) => [n, t.asked, t.closed, t.due && t.check > t.due ? t.check : ''].sort().at(-1),
+        (n, t) => [n, t.asked, t.closed, t.plan, t.due && t.check > t.due ? t.check : ''].sort().at(-1),
         '1900-01-01',
       );
       if (d < min)
@@ -4831,14 +5130,18 @@ function teamDialog(back = null, addNew = false) {
 function profileDialog() {
   const body = `<div class="formgrid">${field('所属', input('office', db.profile.office, '例　企画政策課', 30), '任意')}
  ${field('管理職の表示名', input('manager', db.profile.label, '例　高橋 課長', 24), '任意')}
- <p class="sub">右上に表示するための設定です。空欄でも台帳を利用できます。</p></div>`;
+ ${field('自分の負荷の目安点', `<input id="managerCap" type="number" min="1" max="99" value="${db.profile.cap}">`, '1〜99点')}
+ <p class="sub">担当者には「自分」と表示します。職員名簿に自分を追加する必要はありません。</p></div>`;
   dialog(
-    '所属と表示名',
+    '所属・表示名と自分の目安点',
     body,
     cancel() + submit('保存する'),
     () => {
-      const profile = { office: val('office'), label: val('manager') };
-      commit(() => (db.profile = profile), '表示を更新しました');
+      const cap = Number(val('managerCap'));
+      if (!Number.isInteger(cap) || cap < 1 || cap > 99)
+        return error('自分の目安点を1〜99の整数で入力してください。', 'managerCap');
+      const profile = { office: val('office'), label: val('manager'), cap };
+      commit(() => (db.profile = profile), '自分の設定を更新しました');
     },
     { focus: 'office' },
   );
@@ -4888,9 +5191,9 @@ function settings() {
    <div class="strip">${intro}</div>
    <div class="menulist">
    ${item('team', 'users', '職員と目安点の設定', '担当候補 ' + members().length + '人　職員を追加・編集できます')}
-   ${item('profile', 'user', '所属と表示名', '画面の右上に表示します')}
+   ${item('profile', 'user', '所属・表示名と自分の目安点', '自分の負荷の目安は ' + db.profile.cap + '点です')}
    <hr>${options}</div>
-   <small>わりふり帳 v0.1.0　｜　管理職1人用</small>
+   <small>わりふり帳 v0.2.0　｜　管理職1人用</small>
  </div>`,
     btn('close', '閉じる', 'btn ghost'),
   );
@@ -4901,13 +5204,16 @@ function help() {
     'わりふり帳の使い方',
     `<div class="helptext">
  <div class="strip">高い負荷が続く職員、自分の確認待ち、次に声をかける相手を把握するための台帳です。保存先はこのブラウザです。正式な決裁、メール送信や庁内共有は別途行ってください。</div>
+ <div><h3>自分の仕事を登録する</h3><p>「案件を登録」で担当者を「自分」にすると、職員を追加せずに始められます。「今日の対応」を「自分の担当」に切り替えると、新規案件の担当も自分になります。職員の資料を自分が確認する場合は、職員を主担当のまま「自分の確認待ち」にします。</p></div>
+ <div><h3>今日の作業を選ぶ</h3><p>「自分の担当」では「今日の分」と「ほかの案件」を切り替えます。「今日やる」は当日だけ有効です。外すときは案件名を押して「今日の作業から外す」を選びます。最終期限が今日または超過した案件は必ず今日の分に表示します。上の4つの件数・担当別の負荷・重要日程は課全体のままです。</p></div>
  <div><h3>職員を追加する</h3><p>「担当別の負荷」または歯車から職員名を登録します。ログインやメールアドレスは不要です。名簿にない職員は、依頼の入力中にも追加できます。異動時は未完了案件を引き継いでから担当候補から外します。</p></div>
- <div><h3>口頭依頼を記録する</h3><p>件名だけでも登録できます。担当を決めるまではホームに残ります。担当者がいる場合、途中の確認日は期限までの中間日、期限未定では翌平日を提案します。土日を考慮し、祝日や閉庁日は手動で調整します。</p></div>
- <div><h3>今日の対応を見る</h3><p>青は自分の確認、緑は声かけ、赤は期限超過です。カードを押すと絞り込めます。最終期限が今日の案件と未割当も含め、「すべて」には同じ案件を1回だけ出します。進捗を聞いたら「声かけ」で次回確認とメモを残せます。案件名を押すと履歴が開きます。</p></div>
- <div><h3>負荷を見て割り振る</h3><p>未完了案件を軽1点・中2点・重3点で合計し、目安の8割から「注意」、目安以上は「高め」と表示します。回答や決裁を待っている案件も担当に含みます。点数は業務量の目安です。</p></div>
+ <div><h3>口頭依頼を記録する</h3><p>件名だけでも登録できます。担当を決めるまではホームに残ります。職員に依頼する場合、途中の確認日は期限までの中間日、期限未定では翌平日を提案します。土日を考慮し、祝日や閉庁日は手動で調整します。</p></div>
+ <div><h3>今日の対応を見る</h3><p>青は自分の確認、緑は声かけ、赤は期限超過です。件数カードを押すと課全体から対象の案件を表示します。最終期限が今日の案件と未割当も含め、「すべて」には同じ案件を1回だけ出します。進捗を聞いたら「声かけ」で次回確認とメモを残せます。案件名を押すと履歴が開きます。</p></div>
+ <div><h3>負荷を見て割り振る</h3><p>未完了案件を軽1点・中2点・重3点で合計し、目安の8割から「注意」、目安以上は「高め」と表示します。回答や決裁を待っている案件も担当に含みます。自分の確認待ちは主担当の職員にだけ加算します。自分の目安点は右上のプロフィールから変更できます。</p></div>
+ <div><h3>自分と職員の間で引き継ぐ</h3><p>詳細から「職員に任せる」で職員と次回確認日を選びます。職員の案件は「担当変更」から「自分で引き取る」を選びます。回答待ちなら、相手先と確認日を引き継ぎます。担当変更で職員に通知は送られません。</p></div>
  <div><h3>課の節目を忘れない</h3><p>関連する重要日程は案件を完了しても残ります。決裁や説明の終了後、それぞれ確認済みにしてください。</p></div>
- <div><h3>保存と引き継ぎ</h3><p>保存先は今のブラウザ・プロファイル・設置場所です。同時編集や他のPCへの同期はありません。定期的に歯車からJSONを保存してください。JSONは暗号化されません。庁内で認められた保存先と専用の利用環境を使い、住民の個人情報や機微情報は記入しないでください。</p></div>
- <div><h3>キーボード操作</h3><p>N で依頼を登録、 / で検索、Esc で入力を取り消して画面を閉じます。</p></div>
+ <div><h3>保存と引き継ぎ</h3><p>保存先は今のブラウザ・プロファイル・設置場所です。同時編集や他のPCへの同期はありません。更新前や定期的なバックアップには歯車の「バックアップを保存」を使います。v0.2.0で変更を保存した台帳やJSONはv0.1.0では開けません。JSONは暗号化されません。庁内で認められた保存先と専用の利用環境を使い、住民の個人情報や機微情報は記入しないでください。</p></div>
+ <div><h3>キーボード操作</h3><p>N で案件を登録、 / で検索、Esc で入力を取り消して画面を閉じます。</p></div>
  </div>`,
     btn('close', '閉じる', 'btn primary'),
   );
@@ -4992,7 +5298,12 @@ async function backup(leaveOpen = false) {
 function restorePreview(candidate) {
   const stats = (d) => `職員 ${d.team.length}人・案件 ${d.tasks.length}件・日程 ${d.events.length}件`;
   const current =
-    db.team.length || db.tasks.length || db.events.length || db.profile.office || db.profile.label;
+    db.team.length ||
+    db.tasks.length ||
+    db.events.length ||
+    db.profile.office ||
+    db.profile.label ||
+    db.profile.cap !== 10;
   dialog(
     'バックアップから復元',
     `<div class="stack">
@@ -5093,6 +5404,13 @@ function dispatch(a, id, el) {
       if (id === 'load') staff = sortedTeam()[0]?.id || '';
       go(id);
       break;
+    case 'scope':
+      tab = id;
+      draw();
+      break;
+    case 'plan':
+      togglePlan(id);
+      break;
     case 'metric':
     case 'tab':
       if (id === 'open') return go('list');
@@ -5106,7 +5424,7 @@ function dispatch(a, id, el) {
       search();
       break;
     case 'new':
-      editTask();
+      editTask('', personalScope() ? SELF : '');
       break;
     case 'newfor':
       editTask('', id);
@@ -5355,7 +5673,7 @@ document.addEventListener('keydown', (e) => {
     return;
   if (e.key === '/' || e.key === 'n' || e.key === 'N') {
     e.preventDefault();
-    e.key === '/' ? search() : editTask();
+    dispatch(e.key === '/' ? 'search' : 'new');
   }
 });
 openLedger();

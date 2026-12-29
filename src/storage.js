@@ -159,7 +159,7 @@ async function openLedger() {
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(structuredClone(record.data));
+      db = validated(upgradeLedger(structuredClone(record.data)));
       revision = record.revision;
       changed = db.day;
       db.day = today();

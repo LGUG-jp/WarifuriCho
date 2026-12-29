@@ -50,6 +50,13 @@ function dispatch(a, id, el) {
       if (id === 'load') staff = sortedTeam()[0]?.id || '';
       go(id);
       break;
+    case 'scope':
+      tab = id;
+      draw();
+      break;
+    case 'plan':
+      togglePlan(id);
+      break;
     case 'metric':
     case 'tab':
       if (id === 'open') return go('list');
@@ -63,7 +70,7 @@ function dispatch(a, id, el) {
       search();
       break;
     case 'new':
-      editTask();
+      editTask('', personalScope() ? SELF : '');
       break;
     case 'newfor':
       editTask('', id);
@@ -312,7 +319,7 @@ document.addEventListener('keydown', (e) => {
     return;
   if (e.key === '/' || e.key === 'n' || e.key === 'N') {
     e.preventDefault();
-    e.key === '/' ? search() : editTask();
+    dispatch(e.key === '/' ? 'search' : 'new');
   }
 });
 openLedger();

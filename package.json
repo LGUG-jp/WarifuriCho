@@ -1,6 +1,6 @@
 {
   "name": "warifuricho",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "わりふり帳 — 管理職の業務割り振りと進捗確認",
   "scripts": {
