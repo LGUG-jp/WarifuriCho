@@ -153,11 +153,11 @@ async function openLedger() {
   try {
     connection = await connectStorage();
     const record = await getRecord(connection, ledgerKey);
-    if (record !== undefined) rescueData = record?.data ?? record;
+    if (record !== undefined) rescueData = structuredClone(record?.data ?? record);
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(record.data);
+      db = validated(structuredClone(record.data));
       revision = record.revision;
       changed = db.day;
       db.day = today();

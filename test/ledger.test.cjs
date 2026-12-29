@@ -15,7 +15,7 @@ async function until(condition, msg) {
   }
   assert.fail(msg);
 }
-async function start(t, idb = new IDBFactory()) {
+async function start(t, idb = new IDBFactory(), nowFn = null) {
   const errors = [];
   let exported;
   const vc = new VirtualConsole();
@@ -41,6 +41,7 @@ async function start(t, idb = new IDBFactory()) {
       };
       w.URL.revokeObjectURL = () => {};
       w.HTMLAnchorElement.prototype.click = () => {};
+      if (nowFn) w.Date.now = () => nowFn();
     },
   });
   const w = instance.window,
@@ -501,7 +502,31 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
 });
 
-test('起動時の整合性エラー画面から保存済み生データをJSONで退避できる', async (t) => {
+test('起動時の整合性エラー画面から保存済み原本を改変せずJSON退避でき、日付修正後に復元できる', async (t) => {
+  const originalData = {
+    v: 2,
+    day: '2099-01-01',
+    profile: { office: '退避テスト課', label: '' },
+    team: [],
+    tasks: [
+      {
+        id: 't1',
+        title: '未来日付の案件',
+        owner: '',
+        w: 2,
+        state: 'none',
+        due: '',
+        check: '',
+        kind: '一般',
+        note: '',
+        asked: '2099-01-01',
+        other: '',
+        closed: '',
+        history: [{ date: '2099-01-01', text: '未割当で登録', memo: '' }],
+      },
+    ],
+    events: [],
+  };
   const idb = new IDBFactory();
   await new Promise((resolve, reject) => {
     const req = idb.open('warifuricho-ledger', 1);
@@ -509,36 +534,7 @@ test('起動時の整合性エラー画面から保存済み生データをJSON�
     req.onsuccess = () => {
       const db = req.result;
       const tx = db.transaction('ledgers', 'readwrite');
-      tx.objectStore('ledgers').put(
-        {
-          revision: 'rev1',
-          data: {
-            v: 2,
-            day: '2099-01-01',
-            profile: { office: '退避テスト課', label: '' },
-            team: [],
-            tasks: [
-              {
-                id: 't1',
-                title: '未来日付の案件',
-                owner: '',
-                w: 2,
-                state: 'none',
-                due: '',
-                check: '',
-                kind: '一般',
-                note: '',
-                asked: '2099-01-01',
-                other: '',
-                closed: '',
-                history: [{ date: '2099-01-01', text: '未割当で登録', memo: '' }],
-              },
-            ],
-            events: [],
-          },
-        },
-        '/work/',
-      );
+      tx.objectStore('ledgers').put({ revision: 'rev1', data: structuredClone(originalData) }, '/work/');
       tx.oncomplete = () => {
         db.close();
         resolve();
@@ -547,10 +543,19 @@ test('起動時の整合性エラー画面から保存済み生データをJSON�
     };
     req.onerror = () => reject(req.error);
   });
-  const x = await start(t, idb);
+  const x = await start(t, idb, () => Date.parse('2026-12-29T00:00:00Z'));
   assert.match(x.view(), /台帳を開けませんでした/);
   x.click('rescue');
   const rescued = await x.readExported();
-  assert.equal(rescued.profile.office, '退避テスト課');
-  assert.equal(rescued.tasks[0].title, '未来日付の案件');
+  assert.deepEqual(rescued, originalData);
+  assert.equal(x.byId('rescueNote').hidden, false);
+
+  // 端末日付を修正した別環境で退避JSONがそのまま復元できる
+  const y = await start(t, new IDBFactory(), () => Date.parse('2099-01-01T00:00:00Z'));
+  y.click('settings');
+  await y.file(JSON.stringify(rescued));
+  y.click('restore');
+  await y.idle();
+  assert.match(y.view(), /未来日付の案件/);
+  assert.deepEqual(await y.download(), originalData);
 });

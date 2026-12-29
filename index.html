@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-RzDJ93fwTOmzqnp9vfpilyzR/MaZ5INb4lfOUHXOE7k='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-FUNiXtcHSkRgsqajAgEIiGCZEVZGfMdYHfximGZ7SWI='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -3558,11 +3558,11 @@ async function openLedger() {
   try {
     connection = await connectStorage();
     const record = await getRecord(connection, ledgerKey);
-    if (record !== undefined) rescueData = record?.data ?? record;
+    if (record !== undefined) rescueData = structuredClone(record?.data ?? record);
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(record.data);
+      db = validated(structuredClone(record.data));
       revision = record.revision;
       changed = db.day;
       db.day = today();
