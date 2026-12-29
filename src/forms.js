@@ -242,7 +242,7 @@ function editTask(id = '', prefill = '', adding = false) {
         closed: '',
         history: t ? t.history.slice() : [],
       };
-    const day = demo ? db.day : today();
+    const day = activeDay();
     const err = problem(now, day);
     if (err) {
       if (!now.asked || now.asked > day || (state === 'wait' && !now.other)) $('more').open = true;
@@ -325,12 +325,13 @@ function editTask(id = '', prefill = '', adding = false) {
   refresh();
 }
 function refreshCheck(manual, asLog = false, due = val('due'), state = val('state')) {
+  const base = activeDay();
   $('checkArea').hidden = !needs(state);
-  if (!manual) $('check').value = suggest(due, asLog);
+  if (!manual) $('check').value = suggest(due, asLog, base);
   $('autoCheck').textContent = manual ? '手動指定' : '自動提案';
   $('hint').innerHTML = manual
     ? btn('auto', '自動提案に戻す', '')
-    : due && due <= db.day
+    : due && due <= base
       ? '期限を迎えているため、本日も表示します。'
       : asLog
         ? '翌平日を目安にしています。'
@@ -348,7 +349,7 @@ function moveTask(id, isDetail = false) {
   if (!choices.length) return editTask(id, '', db.team.length < 500);
   const body =
     headline(t) +
-    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due))}</div>`;
+    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
   dialog(
     t.owner ? '担当を変更' : '担当を割り振る',
     body,
@@ -361,7 +362,7 @@ function moveTask(id, isDetail = false) {
         now.state = 'work';
         now.check = val('check');
       }
-      const day = demo ? db.day : today();
+      const day = activeDay();
       const err = problem(now, day);
       if (err) return error(err, 'check');
       const text =
@@ -428,7 +429,7 @@ function logTask(id, isDetail = false) {
     body,
     cancel() + submit('記録する'),
     () => {
-      const day = demo ? db.day : today();
+      const day = activeDay();
       const next = {
         ...t,
         state: s,

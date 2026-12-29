@@ -104,7 +104,7 @@ function dispatch(a, id, el) {
     }
     case 'chooseDate': {
       const [key, n] = id.split(':');
-      $(key).value = n === 'x' ? '' : add(db.day, +n);
+      $(key).value = n === 'x' ? '' : add(activeDay(), +n);
       changeFn?.(key, val(key));
       break;
     }
@@ -211,7 +211,7 @@ function dispatch(a, id, el) {
         );
       break;
     case 'undo':
-      if (undoData) commit(() => (db = undoData), '変更を取り消しました', null, '', true);
+      if (undoData) commit(() => (db = structuredClone(undoData)), '変更を取り消しました', null, '', true);
       break;
     case 'untoast':
       $('toast').hidden = true;
