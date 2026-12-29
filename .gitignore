@@ -1,0 +1,14 @@
+node_modules/
+coverage/
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+# バックアップや利用者のデータは登録しない
+*.json
+!package*.json
+*.json.bak
+*.csv
+*.xlsx
+local-data/
+.env*

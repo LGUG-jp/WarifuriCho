@@ -1,0 +1,492 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const { IDBFactory, IDBObjectStore } = require('fake-indexeddb');
+const { readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const { join } = require('node:path');
+const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+async function until(condition, msg) {
+  for (let i = 0; i < 120; i++) {
+    if (condition()) return;
+    await tick();
+  }
+  assert.fail(msg);
+}
+async function start(t, idb = new IDBFactory()) {
+  const errors = [];
+  let exported;
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (error) => errors.push(error.message));
+  const instance = new JSDOM(html, {
+    url: 'https://intranet.invalid/work/index.html',
+    runScripts: 'dangerously',
+    virtualConsole: vc,
+    beforeParse(w) {
+      w.indexedDB = idb;
+      w.structuredClone = structuredClone;
+      w.HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+      };
+      w.HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+      };
+      w.scrollTo = () => {};
+      w.HTMLElement.prototype.scrollIntoView = () => {};
+      w.URL.createObjectURL = (blob) => {
+        exported = blob;
+        return 'blob:test';
+      };
+      w.URL.revokeObjectURL = () => {};
+      w.HTMLAnchorElement.prototype.click = () => {};
+    },
+  });
+  const w = instance.window,
+    doc = w.document;
+  const find = (selector) => doc.querySelector(selector);
+  const required = (sel) => {
+    const el = find(sel);
+    assert.ok(el, sel + ' がありません');
+    return el;
+  };
+  const byId = (id) => required('#' + id);
+  const click = (action, id) =>
+    required(
+      (find('dialog[open]') ? 'dialog ' : '') +
+        '[data-do="' +
+        action +
+        '"]' +
+        (id == null ? '' : '[data-id="' + id + '"]'),
+    ).click();
+  const fill = (id, value) => {
+    const el = byId(id);
+    el.value = value;
+    el.dispatchEvent(new w.Event('input', { bubbles: true }));
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+  };
+  const idle = () => until(() => !doc.body.hasAttribute('aria-busy'), '保存未完了');
+  const submit = async () => {
+    required('dialog [type=submit]').click();
+    await idle();
+  };
+  const text = () => doc.body.textContent.split('"use strict"')[0];
+  const view = () => byId('main').textContent;
+  const file = async (content) => {
+    const f = byId('importFile');
+    Object.defineProperty(f, 'files', {
+      configurable: true,
+      value: [{ size: content.length, text: async () => content }],
+    });
+    f.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await tick();
+  };
+  t.after(() => {
+    w.close();
+    assert.deepEqual(errors, []);
+  });
+  await until(() => find('main h1') || errors.length, '初期表示が完了しません');
+  assert.deepEqual(errors, []);
+  const download = async () => {
+    click('settings');
+    click('export');
+    assert.ok(exported);
+    const reader = new w.FileReader();
+    const ready = new Promise((resolve, reject) => {
+      reader.onload = () => resolve(JSON.parse(reader.result));
+      reader.onerror = () => reject(reader.error);
+    });
+    reader.readAsText(exported);
+    return ready;
+  };
+  return { click, fill, submit, text, view, byId, find, required, doc, idb, idle, file, download };
+}
+
+test('単独HTMLのスクリプトはCSPと一致し、外部読み込みがない', () => {
+  const script = html.split('<script>')[1].split('</script>')[0];
+  const hash = createHash('sha256').update(script).digest('base64');
+  assert.ok(html.includes("script-src 'sha256-" + hash + "'"));
+  assert.ok(html.includes("connect-src 'none'"));
+  assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+href="https?:|@import |fetch\(|XMLHttpRequest/i);
+});
+
+test('初期データは空。全画面にアクセスでき、ログインを求めない', async (t) => {
+  const x = await start(t);
+  for (const page of ['list', 'load', 'schedule', 'home']) {
+    x.click('nav', page);
+    assert.ok(x.find('h1'));
+    assert.doesNotMatch(x.view(), /佐藤 美咲|高橋 課長|undefined/);
+  }
+  assert.equal(x.find('input[type=password]'), null);
+  assert.match(x.view(), /職員を追加/);
+  x.click('new');
+  x.fill('title', '未割当の口頭依頼');
+  await x.submit();
+  assert.match(x.view(), /未割当の口頭依頼/);
+  x.click('move');
+  x.fill('inlineName', '甲さん');
+  await x.submit();
+  assert.match(x.view(), /甲さん/);
+});
+
+test('複数職員の登録・負荷の設定・同名検知・再起動・割当・異動', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  x.fill('memberName0', '山田 花子');
+  x.fill('memberCap0', '8');
+  x.click('addmember');
+  x.fill('memberName1', '山田　花子');
+  await x.submit();
+  assert.match(x.byId('error').textContent, /同名/);
+  x.fill('memberName1', '山田 太郎');
+  await x.submit();
+  const y = await start(t, x.idb);
+  assert.match(y.view(), /山田 花子/);
+  assert.match(y.view(), /8点/);
+  y.click('new');
+  y.fill('title', '照会対応');
+  y.click('pickowner');
+  y.click('weight', '3');
+  y.click('chooseDate', 'due:0');
+  await y.submit();
+  assert.match(y.view(), /照会対応/);
+  assert.match(y.view(), /3 \/ 8点/);
+  y.click('settings');
+  y.click('team');
+  const rows = y.doc.querySelectorAll('[data-do=archiveMember]');
+  assert.ok(rows[0].disabled);
+  assert.ok(!rows[1].disabled);
+  rows[1].click();
+  await y.submit();
+  const z = await start(t, y.idb);
+  assert.doesNotMatch(z.view(), /山田 太郎/);
+  assert.match(z.view(), /照会対応/);
+  z.click('settings');
+  z.click('team');
+  z.click('archiveMember', '1');
+  await z.submit();
+  assert.match(z.view(), /山田 太郎/);
+});
+
+test('依頼から直接職員を登録、入力文字をテキストとして扱い、取消も保存する', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '<b>予算案</b>');
+  x.click('inlineMember');
+  x.fill('inlineName', '試験者');
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  assert.match(x.view(), /<b>予算案<.b>/);
+  assert.match(x.view(), /試験者/);
+  x.click('undo');
+  await x.idle();
+  const y = await start(t, x.idb);
+  assert.doesNotMatch(y.view(), /試験者|予算案/);
+});
+
+test('サンプルの職員・日付・変更は本体に保存しない', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '実台帳の案件');
+  await x.submit();
+  x.click('settings');
+  x.click('sample');
+  assert.match(x.view(), /補正予算/);
+  assert.doesNotMatch(x.view(), /実台帳の案件/);
+  x.click('log', 't1');
+  await x.submit();
+  assert.doesNotMatch(x.view(), /補正予算/);
+  x.click('endDemo');
+  assert.match(x.view(), /実台帳の案件/);
+  assert.doesNotMatch(x.view(), /補正予算/);
+  const y = await start(t, x.idb);
+  assert.match(y.view(), /実台帳の案件/);
+  assert.doesNotMatch(y.view(), /補正予算/);
+});
+
+test('2タブ目の古い保存を拒否し、入力と先に保存した台帳を両方保持', async (t) => {
+  const x = await start(t),
+    y = await start(t, x.idb);
+  x.click('new');
+  x.fill('title', '先に確定した案件');
+  await x.submit();
+  y.click('new');
+  y.fill('title', '後からの案件');
+  await y.submit();
+  assert.match(y.byId('error').textContent, /別のタブ/);
+  assert.equal(y.byId('title').value, '後からの案件');
+  const z = await start(t, x.idb);
+  assert.match(z.view(), /先に確定/);
+  assert.doesNotMatch(z.view(), /後からの案件/);
+});
+
+test('空の台帳の復元・キャンセル・壊れたファイルの拒否・復元前の退避・取消', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '復元前');
+  await x.submit();
+  const raw = JSON.stringify({
+    v: 2,
+    day: '2025-08-12',
+    team: [],
+    tasks: [],
+    events: [],
+    profile: { office: '会計課', label: '' },
+  });
+  x.click('settings');
+  await x.file('{');
+  assert.match(x.byId('error').textContent, /変更していません/);
+  await x.file(raw);
+  x.click('back');
+  assert.match(x.view(), /復元前/);
+  await x.file(raw);
+  x.click('prebackup');
+  x.click('restore');
+  await x.idle();
+  const y = await start(t, x.idb);
+  assert.doesNotMatch(y.view(), /復元前/);
+  assert.match(y.byId('top').textContent, /会計課/);
+  x.click('undo');
+  await x.idle();
+  const z = await start(t, x.idb);
+  assert.match(z.view(), /復元前/);
+});
+
+test('担当変更の見込み・決定・取消で双方の負荷を再集計', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('nav', 'load');
+  x.click('move', 't7');
+  x.fill('dest', 'u4');
+  assert.match(x.byId('forecast').textContent, /12点 → 9点/);
+  assert.match(x.byId('forecast').textContent, /3点 → 6点/);
+  await x.submit();
+  const load = (id) => x.required('[data-do="staff"][data-id="' + id + '"] .pt').textContent;
+  assert.match(load('u0'), /^9 /);
+  assert.match(load('u4'), /^6 /);
+  x.click('undo');
+  await x.idle();
+  assert.match(load('u0'), /^12 /);
+  assert.match(load('u4'), /^3 /);
+});
+
+test('ホームの重複排除・声かけ日・差し戻し・回答待ち・検索・ボール別表示', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  assert.deepEqual(
+    [...x.doc.querySelectorAll('.metric-value .num')].map((el) => +el.textContent),
+    [3, 3, 1, 16],
+  );
+  assert.equal(x.doc.querySelectorAll('.actionrow').length, 6);
+  x.click('log', 't5');
+  x.click('newstate', 'work');
+  x.fill('memo', '重点施策を追記');
+  await x.submit();
+  assert.ok(!x.find('.actionrow [data-id=t5]'));
+  x.click('day');
+  x.click('simday', '1');
+  await x.submit();
+  x.click('tab', 'ask');
+  x.click('detail', 't5');
+  assert.match(x.byId('dialog').textContent, /重点施策を追記/);
+  x.click('log', 't5');
+  x.click('newstate', 'wait');
+  await x.submit();
+  assert.match(x.byId('error').textContent, /相手先/);
+  x.fill('other', '産業振興課');
+  await x.submit();
+  assert.ok(!x.find('.actionrow [data-id=t5]'));
+  x.click('nav', 'list');
+  x.click('mode', 'board');
+  x.fill('query', '産業　振興課');
+  assert.equal(x.byId('resultCount').textContent, '1件');
+  assert.ok(x.find('.lane.wait [data-id=t5]'));
+  x.click('clear');
+  x.fill('fstate', 'work');
+  assert.ok(!x.find('.lane.wait [data-id=t5]'));
+});
+
+test('新しい依頼の確認日を自動提案し、期限が早まっても手動の指定を勝手に書き換えない', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('new');
+  x.fill('title', '次回確認のテスト');
+  x.click('pickowner', 'u1');
+  x.fill('due', '2026-06-22');
+  assert.equal(x.byId('check').value, '2026-06-19');
+  x.fill('check', '2026-06-21');
+  x.fill('due', '2026-06-20');
+  await x.submit();
+  assert.equal(x.byId('check').value, '2026-06-21');
+  assert.match(x.byId('error').textContent, /最終期限まで/);
+  x.click('auto');
+  await x.submit();
+  x.click('day');
+  x.click('simday', '3');
+  await x.submit();
+  x.click('tab', 'ask');
+  assert.match(x.view(), /次回確認のテスト/);
+});
+
+test('完了と重要日程の確認を別々に記録。日程の編集と同時に確認済みにできる', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't2');
+  x.click('addevent', 't2');
+  x.fill('etitle', '委員長説明');
+  await x.submit();
+  x.click('log', 't2');
+  await x.submit();
+  x.click('nav', 'schedule');
+  assert.match(x.view(), /委員長説明/);
+  assert.match(x.view(), /6月議会の答弁案を決裁（完了）/);
+  x.click('event', 'e0');
+  x.fill('etitle', '一般質問の確認終了');
+  x.click('eventdone', 'e0');
+  await x.idle();
+  assert.ok(!x.find('[data-do=event][data-id=e0]'));
+  x.click('evset', 'done');
+  assert.match(x.view(), /一般質問の確認終了/);
+  x.click('eventdone', 'e0');
+  await x.idle();
+  x.click('evset', 'open');
+  assert.match(x.view(), /一般質問の確認終了/);
+});
+
+test('異動した職員の完了案件は履歴を残し、未割当で再開', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '引継ぎの案件');
+  x.click('inlineMember');
+  x.fill('inlineName', '異動前 担当');
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  x.click('log');
+  x.click('newstate', 'done');
+  await x.submit();
+  x.click('settings');
+  x.click('team');
+  x.click('archiveMember', '0');
+  await x.submit();
+  x.click('nav', 'list');
+  x.click('set', 'done');
+  assert.match(x.view(), /異動前 担当/);
+  x.click('detail');
+  x.click('reopen');
+  x.click('yes');
+  await x.idle();
+  assert.match(x.view(), /引継ぎの案件/);
+  assert.match(x.view(), /未割当/);
+  const data = await x.download();
+  assert.equal(data.team[0].archived, true);
+  assert.equal(data.tasks[0].owner, '');
+  assert.match(data.tasks[0].history.at(-1).text, /異動前 担当/);
+});
+
+test('未割当の依頼を取り消しても重要日程は残り、元に戻すと関連も復元', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '仮の依頼');
+  await x.submit();
+  x.click('detail');
+  x.click('addevent');
+  x.fill('etitle', '庁議');
+  await x.submit();
+  x.click('detail');
+  x.click('discardTask');
+  x.click('yes');
+  await x.idle();
+  assert.match(x.view(), /庁議/);
+  assert.doesNotMatch(x.view(), /仮の依頼/);
+  x.click('undo');
+  await x.idle();
+  const data = await x.download();
+  assert.equal(data.events[0].task, data.tasks[0].id);
+});
+
+test('書込失敗の後、開いたままのフォームから再試行して進捗メモが一度だけ保存される', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '保存のテスト');
+  x.click('inlineMember');
+  x.fill('inlineName', '職員A');
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  x.click('log');
+  x.click('newstate', 'me');
+  x.fill('memo', '再試行後の確認');
+  const failing = t.mock.method(IDBObjectStore.prototype, 'put', () => {
+    throw new DOMException('容量不足', 'QuotaExceededError');
+  });
+  await x.submit();
+  failing.mock.restore();
+  assert.match(x.byId('error').textContent, /容量/);
+  assert.equal(x.byId('memo').value, '再試行後の確認');
+  await x.submit();
+  const y = await start(t, x.idb);
+  const data = await y.download();
+  assert.equal(data.tasks[0].state, 'me');
+  assert.equal(data.tasks[0].history.length, 2);
+  assert.equal(data.tasks[0].history.at(-1).memo, '再試行後の確認');
+});
+
+test('JSONで台帳全体を別環境に移行。旧モックの形式も読み込め、参照切れを拒否する', async (t) => {
+  const x = await start(t);
+  x.click('new');
+  x.fill('title', '移行する依頼');
+  x.click('inlineMember');
+  x.fill('inlineName', '登録職員');
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  x.click('detail');
+  x.click('addevent');
+  x.fill('etitle', '幹部説明');
+  await x.submit();
+  x.click('log');
+  x.fill('memo', '履歴のテスト');
+  await x.submit();
+  const data = await x.download();
+  const y = await start(t);
+  y.click('settings');
+  await y.file(JSON.stringify(data));
+  y.click('restore');
+  await y.idle();
+  assert.deepEqual(await y.download(), data);
+  const legacy = structuredClone(data);
+  legacy.v = 1;
+  delete legacy.profile;
+  delete legacy.team[0].avatar;
+  delete legacy.team[0].archived;
+  y.click('settings');
+  await y.file(JSON.stringify(legacy));
+  y.click('restore');
+  await y.idle();
+  assert.deepEqual(await y.download(), data);
+  legacy.events[0].task = 'missing';
+  y.click('settings');
+  await y.file(JSON.stringify(legacy));
+  assert.match(y.byId('error').textContent, /関連案件/);
+  y.click('close');
+  assert.deepEqual(await y.download(), data);
+});
+
+test('名簿が7人以上のときも担当者を選べ、同姓の区別と過負荷の表示ができる', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  for (let i = 0; i < 7; i++) {
+    if (i) x.click('addmember');
+    x.fill('memberName' + i, '佐藤 職員' + i);
+  }
+  x.fill('memberCap6', '2');
+  await x.submit();
+  x.click('new');
+  x.fill('title', '割り振り先の確認');
+  const opt = x.byId('pickperson').options[7];
+  assert.match(opt.textContent, /佐藤 職員6/);
+  x.fill('pickperson', opt.value);
+  assert.match(x.byId('forecast').textContent, /高め/);
+  await x.submit();
+  const ledger = await x.download();
+  assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
+});

@@ -1,0 +1,5060 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-BIW500PJpmqQP8UkeZ1k8XFiQa+3hLrkapHuzxAsHcs='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>わりふり帳｜業務の割り振り・進捗確認</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* 通信不要。色の役割は基調色、補助色、状態色で統一する */
+:root {
+  --paper: #f5f7fc;
+  --ink: #1a2941;
+  --sub: #55647b;
+  --muted: #66748b;
+  --line: #e5eaf2;
+  --stroke: #d8e0ed;
+  --blue: #215cda;
+  --blueink: #154fbf;
+  --primary: #e8f0ff;
+  --teal: #00796c;
+  --mint: #e0f6ef;
+  --red: #bc3b34;
+  --rose: #ffebe7;
+  --amber: #9b5806;
+  --cream: #fff1d8;
+  --purple: #6349ad;
+  --lilac: #f0ebff;
+  --radius: 22px;
+  --gap: 22px;
+  --wide: 1456px;
+  --mx: clamp(28px, 4.4vw, 88px);
+  --row: clamp(76px, 8.85vh, 94px);
+  font-family: 'Noto Sans JP', 'Noto Sans CJK JP', 'Yu Gothic UI', 'Hiragino Sans', Meiryo, sans-serif;
+  line-height: 1.55;
+  background: var(--paper);
+  color: var(--ink);
+  font-synthesis: weight;
+  text-rendering: optimizeLegibility;
+  scroll-padding-top: 90px;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+body {
+  min-width: 320px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-size: 0.91rem;
+  font-weight: 600;
+  line-height: 1.4;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+}
+button:not(.plain):active {
+  transform: scale(0.982);
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #4076ed;
+  outline-offset: 3px;
+}
+button svg,
+.ico {
+  flex: none;
+  vertical-align: middle;
+}
+button svg {
+  pointer-events: none;
+}
+strong,
+b,
+h2,
+h3 {
+  font-weight: 700;
+}
+h1 {
+  font-size: 1.81rem;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+h2 {
+  font-size: 1.22rem;
+  letter-spacing: 0.015em;
+  line-height: 1.5;
+}
+h3 {
+  font-size: 1.02rem;
+}
+small,
+.small {
+  font-size: 0.82rem;
+  color: var(--sub);
+}
+.sub {
+  color: var(--sub);
+  font-size: 0.89rem;
+}
+button.text {
+  color: var(--blueink);
+  font-size: 0.88rem;
+  border-radius: 30px;
+  padding: 7px 12px;
+  margin-right: -9px;
+}
+button.text:hover,
+.ib:hover,
+.nav button:hover,
+.btn.ghost:hover,
+.datebtn:hover {
+  background: #edf2fc;
+  color: var(--blueink);
+}
+button.danger {
+  color: var(--red);
+}
+button.danger:hover {
+  background: var(--rose);
+}
+.ib {
+  width: 41px;
+  height: 41px;
+  border-radius: 50%;
+  color: #44546c;
+}
+.btn {
+  min-height: 44px;
+  padding: 0 21px;
+  border-radius: 99px;
+  color: var(--blueink);
+}
+.btn.primary {
+  background: var(--blue);
+  color: white;
+  box-shadow: 0 2px 4px #21479c19;
+}
+.btn.primary:hover {
+  background: #134dc7;
+  box-shadow: 0 4px 9px #21479c27;
+}
+.btn.tonal {
+  background: var(--primary);
+  color: var(--blueink);
+}
+.btn.tonal:hover {
+  background: #d6e6ff;
+}
+.btn.outline {
+  border: 1px solid #c8d2e4;
+  background: #fff;
+}
+.btn.outline:hover {
+  background: #f4f8ff;
+}
+.btn.sm {
+  min-height: 37px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+  gap: 6px;
+}
+.btn.negative {
+  background: var(--red);
+  color: white;
+}
+.avatar {
+  vertical-align: middle;
+  width: var(--av, 40px);
+  height: var(--av, 40px);
+  flex: none;
+  display: inline-block;
+  border-radius: 50%;
+}
+.flex,
+.between,
+.topbar,
+.nav,
+.brand,
+.profile,
+.headline,
+.tag,
+.label,
+.controls,
+.chips,
+.rowmeta,
+.tabbar,
+.metric-value,
+.section-title,
+.sort,
+.load-name,
+.new-title {
+  display: flex;
+  align-items: center;
+}
+.between,
+.headline {
+  justify-content: space-between;
+}
+.flex,
+.between,
+.controls,
+.chips {
+  gap: 10px;
+}
+.wrap,
+.chips {
+  flex-wrap: wrap;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
+.grow {
+  min-width: 0;
+  flex: 1;
+}
+.break {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cut {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tleft {
+  text-align: left;
+}
+.num {
+  font-family: Arial, 'Noto Sans JP', sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.002em;
+}
+.hide,
+[hidden] {
+  display: none !important;
+}
+.shell {
+  width: min(calc(100% - 2 * var(--mx)), var(--wide));
+  margin: auto;
+}
+.site-head {
+  background: white;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+.topbar {
+  height: 74px;
+  gap: clamp(26px, 4.3vw, 78px);
+}
+.brand {
+  gap: 10px;
+  font-size: 1.36rem;
+  white-space: nowrap;
+  font-weight: 800;
+  letter-spacing: 0.025em;
+  color: #142b52;
+}
+.brand svg {
+  width: 39px;
+  height: 39px;
+}
+.nav {
+  gap: clamp(2px, 0.52vw, 9px);
+}
+.nav button {
+  border-radius: 40px;
+  color: #51617b;
+  gap: 8px;
+  padding: 0 clamp(12px, 1.3vw, 24px);
+  height: 44px;
+  font-size: 0.955rem;
+  white-space: nowrap;
+}
+.nav .current,
+.nav .current:hover {
+  background: #e7efff;
+  color: var(--blueink);
+}
+.utility {
+  margin-left: auto;
+  gap: 4px;
+}
+.profile {
+  border-left: 1px solid #dce3ef;
+  padding-left: 21px;
+  margin-left: 13px;
+  gap: 11px;
+  line-height: 1.5;
+}
+.profile small {
+  display: block;
+  font-size: 0.78rem;
+}
+.profile strong {
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+main {
+  padding: 27px 0 32px;
+}
+.headline {
+  margin-bottom: 22px;
+  gap: 14px;
+}
+.headline .new-title {
+  gap: 18px;
+}
+.datebtn {
+  gap: 6px;
+  color: var(--sub);
+  padding: 7px 9px;
+  border-radius: 10px;
+  font-weight: 500;
+  font-size: 0.96rem;
+  white-space: nowrap;
+}
+.datebtn .demo {
+  font-size: 0.73rem;
+  color: #455c87;
+  background: #e5ebf6;
+  border: 1px solid #d8e1f2;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-weight: 600;
+  margin-left: 2px;
+}
+.controls {
+  gap: 14px;
+}
+.quick {
+  height: 48px;
+  padding: 0 23px 0 18px;
+  font-size: 1rem;
+  gap: 9px;
+}
+.searchbtn {
+  color: #66748b;
+  background: white;
+  border: 1px solid var(--stroke);
+  height: 46px;
+  min-width: clamp(168px, 16vw, 251px);
+  border-radius: 60px;
+  padding: 0 15px 0 17px;
+  justify-content: flex-start;
+  font-weight: 400;
+  gap: 10px;
+}
+.searchbtn:hover {
+  border-color: #99aed2;
+}
+.searchbtn kbd {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  width: 23px;
+  height: 24px;
+  line-height: 22px;
+  font-size: 0.86rem;
+  background: #f8fafd;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: var(--gap);
+}
+.metric {
+  position: relative;
+  isolation: isolate;
+  height: clamp(119px, 13.7vh, 148px);
+  border-radius: var(--radius);
+  justify-content: flex-start;
+  padding: 0 clamp(20px, 1.78vw, 31px);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--color);
+  text-align: left;
+}
+.metric:hover {
+  box-shadow:
+    0 3px 10px #273d7012,
+    inset 0 0 0 2px color-mix(in srgb, var(--color) 32%, transparent);
+  transform: translateY(-2px);
+}
+.metric.me {
+  --bg: #e1ecff;
+  --color: #194fb8;
+}
+.metric.ask {
+  --bg: #d9f4ed;
+  --color: #006d60;
+}
+.metric.late {
+  --bg: #ffe6e1;
+  --color: #b73932;
+}
+.metric.open {
+  --bg: #ede7ff;
+  --color: #6043af;
+}
+.metric .label {
+  font-weight: 700;
+  font-size: 1.03rem;
+  letter-spacing: 0.015em;
+}
+.metric-value {
+  font-size: 2.65rem;
+  font-weight: 700;
+  line-height: 1.05;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 11px;
+}
+.metric-value small {
+  color: inherit;
+  font-size: 1rem;
+  font-family: inherit;
+}
+.art {
+  position: absolute;
+  right: 4.5%;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 84%;
+  width: 38%;
+  max-width: 132px;
+  z-index: -1;
+}
+.dash {
+  display: grid;
+  grid-template-columns: minmax(0, 1.68fr) minmax(372px, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.right {
+  display: grid;
+  gap: var(--gap);
+}
+.panel {
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow:
+    0 2px 5px #263e7104,
+    0 3px 14px #263e7103;
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.panelhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 19px 24px 10px;
+}
+.section-title {
+  gap: 10px;
+}
+.section-title > .ico {
+  color: var(--blue);
+}
+.sort {
+  gap: 5px;
+  color: var(--sub);
+  font-size: 0.875rem;
+}
+.sort select,
+.selectwrap select {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: 1px;
+}
+.selectwrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.selectwrap > .ico {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+  color: var(--sub);
+}
+.sort select {
+  padding: 6px 23px 6px 2px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--sub);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.sort .ico:last-child {
+  right: 1px;
+}
+.tabbar {
+  padding: 0 22px;
+  gap: clamp(7px, 1.44vw, 26px);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tabbar button {
+  color: var(--sub);
+  font-size: 0.9rem;
+  font-weight: 500;
+  position: relative;
+  padding: 0 10px;
+  height: 48px;
+  gap: 7px;
+}
+.tabbar button:hover {
+  background: #f6f8fc;
+}
+.tabbar button.on {
+  font-weight: 700;
+  color: var(--blueink);
+}
+.tabbar button.on:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 3px;
+  right: 3px;
+  height: 3px;
+  border-radius: 5px 5px 0 0;
+  background: var(--blue);
+}
+.count {
+  font-size: 0.82rem;
+  background: #eef2f8;
+  padding: 2px 7px;
+  min-width: 23px;
+  color: #53647f;
+  border-radius: 20px;
+  line-height: 1.25;
+}
+.on .count {
+  color: var(--blueink);
+  background: #e1edff;
+}
+.actionlist {
+  padding: 0 24px 7px;
+}
+.actionrow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  min-height: var(--row);
+  position: relative;
+}
+.actionrow + .actionrow {
+  border-top: 1px solid var(--line);
+}
+.rowmain {
+  text-align: left;
+  min-width: 0;
+  font-weight: 400;
+  flex: 1;
+  gap: 14px;
+  min-height: calc(var(--row) - 1px);
+  justify-content: flex-start;
+}
+.rowmain .avatar {
+  --av: 43px;
+}
+.rowtitle {
+  color: var(--ink);
+  font-size: 1.005rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.005em;
+}
+.rowmain:hover .rowtitle,
+.linkitem:hover,
+.casebtn:hover .rowtitle {
+  color: var(--blueink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rowmeta {
+  font-size: 0.86rem;
+  color: var(--sub);
+  gap: 8px;
+  margin-top: 5px;
+}
+.rowmeta > span:first-child {
+  max-width: 42%;
+}
+.rowmeta .bar {
+  color: #bec9d9;
+  height: 13px;
+  border-left: 1px solid;
+  margin: 0 3px;
+}
+.when {
+  font-size: 0.89rem;
+  color: var(--sub);
+  flex: none;
+  text-align: right;
+  min-width: 77px;
+}
+.when strong {
+  display: block;
+  font-size: 0.86rem;
+}
+.when.late,
+.when.today,
+.late-text {
+  color: var(--red);
+}
+.when.today {
+  color: var(--amber);
+}
+.when .sdate {
+  font-weight: 500;
+  font-size: 0.81rem;
+  display: block;
+  margin-top: 2px;
+}
+.act {
+  font-size: 0.89rem;
+  min-width: 111px;
+  background: var(--primary);
+  color: var(--blueink);
+  padding: 0 14px;
+  border-radius: 60px;
+  height: 39px;
+  gap: 7px;
+}
+.act:hover {
+  background: #d5e6ff;
+}
+.act.ask {
+  background: var(--mint);
+  color: var(--teal);
+}
+.act.ask:hover {
+  background: #c5efe5;
+}
+.act.none {
+  color: var(--purple);
+  background: var(--lilac);
+}
+.board-load,
+.soon {
+  padding: 0 24px 12px;
+}
+.personline {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(112px, 1.18fr) minmax(72px, 1.55fr) 64px 34px;
+  align-items: center;
+  height: calc(var(--row) * 0.555);
+  gap: 12px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 0.91rem;
+  font-weight: 500;
+}
+.personline:hover,
+.dateitem:hover {
+  background: #f6f8fe;
+}
+.load-name {
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.load-name .avatar {
+  --av: 33px;
+}
+.bartrack {
+  display: flex;
+  position: relative;
+  width: 100%;
+  background: #ecf0f8;
+  border-radius: 15px;
+  height: 9px;
+  overflow: hidden;
+}
+.bartrack span {
+  border-radius: 15px;
+  background: var(--meter, #5988f4);
+  width: var(--level);
+}
+.high {
+  --meter: #ed7467;
+  --levelink: var(--red);
+  --levelbg: var(--rose);
+}
+.near {
+  --meter: #efab43;
+  --levelink: var(--amber);
+  --levelbg: var(--cream);
+}
+.normal {
+  --meter: #598cf5;
+  --levelink: var(--blueink);
+  --levelbg: var(--primary);
+}
+.pt {
+  font-size: 0.875rem;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.pt b {
+  font-size: 1rem;
+  color: var(--levelink);
+}
+.ncount {
+  font-size: 0.85rem;
+  color: var(--sub);
+  text-align: right;
+  white-space: nowrap;
+}
+.load-foot {
+  font-size: 0.79rem;
+  padding-top: 10px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dateitem {
+  width: 100%;
+  display: flex;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 0 1px;
+  min-height: calc(var(--row) * 0.647);
+  font-weight: 500;
+  font-size: 0.94rem;
+}
+.dateitem + .dateitem {
+  border-top: 1px solid var(--line);
+}
+.dateitem time {
+  font-size: 0.87rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tag {
+  display: inline-flex;
+  justify-content: center;
+  white-space: nowrap;
+  background: var(--primary);
+  color: var(--blueink);
+  border-radius: 8px;
+  line-height: 1.45;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  font-weight: 600;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.tag.green {
+  color: var(--teal);
+  background: var(--mint);
+}
+.tag.red {
+  color: var(--red);
+  background: var(--rose);
+}
+.tag.purple {
+  color: var(--purple);
+  background: var(--lilac);
+}
+.tag.yellow {
+  color: var(--amber);
+  background: var(--cream);
+}
+.tag.gray {
+  color: var(--sub);
+  background: #eef1f7;
+}
+.tag.level {
+  color: var(--levelink);
+  background: var(--levelbg);
+}
+.empty {
+  padding: 46px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--sub);
+  font-size: 0.94rem;
+}
+.empty > .ico {
+  color: #7a91b2;
+}
+.empty strong {
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+
+.pad {
+  padding: 24px;
+}
+.tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.seg {
+  border: 1px solid #c6d2e5;
+  border-radius: 40px;
+  display: inline-flex;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #fff;
+}
+.seg button {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 0.895rem;
+  font-weight: 500;
+  color: var(--sub);
+  gap: 7px;
+}
+.seg button:focus-visible {
+  outline-offset: -4px;
+}
+.seg button + button {
+  border-left: 1px solid #c6d2e5;
+}
+.seg .on {
+  color: var(--blueink);
+  background: #dfeaff;
+  font-weight: 700;
+}
+.seg button:not(.on):hover {
+  background: #f6f8fd;
+}
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.searchbox {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 190px;
+  flex: 1;
+}
+.searchbox .ico {
+  position: absolute;
+  left: 13px;
+  color: var(--sub);
+}
+.searchbox input {
+  padding-left: 43px;
+}
+.filters .selectwrap select,
+.filters input {
+  height: 44px;
+  border-radius: 13px;
+  font-size: 0.92rem;
+}
+.filters .selectwrap select {
+  max-width: 180px;
+}
+.filters .text {
+  margin: 0;
+}
+.datawrap {
+  overflow: hidden;
+}
+.colrow {
+  display: grid;
+  grid-template-columns: minmax(0, 2.65fr) minmax(136px, 1fr) minmax(153px, 1.2fr) minmax(
+      95px,
+      0.77fr
+    ) minmax(103px, 0.77fr) 36px;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  font-size: 0.92rem;
+  font-weight: 500;
+  padding: 15px 24px;
+}
+.colrow + .colrow {
+  border-top: 1px solid var(--line);
+}
+.colrow.legend {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--sub);
+  background: #f0f4fc;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.colrow:hover:not(.legend) {
+  background: #f7faff;
+}
+.colrow .when {
+  text-align: left;
+}
+.colrow > .ico {
+  color: var(--muted);
+}
+.mark {
+  font-size: 0.82rem;
+  color: var(--sub);
+  display: block;
+  line-height: 1.6;
+  margin-top: 4px;
+}
+.pillbtn {
+  height: 37px;
+  border-radius: 10px;
+  padding: 0 15px;
+  color: var(--sub);
+  font-weight: 500;
+  border: 1px solid var(--stroke);
+  background: white;
+  gap: 6px;
+}
+.pillbtn.on,
+.pillbtn:hover {
+  background: var(--primary);
+  color: var(--blueink);
+  border-color: #b7cffa;
+}
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.lane {
+  border-radius: 18px;
+  background: #e7ecf5;
+  padding: 15px 13px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.lane.me {
+  background: #e2ecff;
+}
+.lane.work {
+  background: #ddf2eb;
+}
+.lane.wait {
+  background: #eee8fe;
+}
+.lane h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 5px;
+}
+.lane .count {
+  background: white;
+}
+.casebtn {
+  background: white;
+  border-radius: 14px;
+  display: block;
+  padding: 16px;
+  text-align: left;
+  font-size: 0.93rem;
+  width: 100%;
+  min-width: 0;
+  font-weight: 500;
+}
+.casebtn .rowtitle {
+  font-size: 0.97rem;
+  overflow-wrap: anywhere;
+  display: block;
+  margin: 11px 0;
+}
+.casebtn .avatar {
+  --av: 28px;
+}
+.casebtn .when {
+  min-width: 0;
+}
+.stafflayout {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(370px, 1fr) minmax(0, 1.57fr);
+  gap: var(--gap);
+}
+.member {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 17px 18px;
+  border-radius: 17px;
+  font-weight: 500;
+  border: 1.5px solid transparent;
+  min-width: 0;
+}
+.member:hover {
+  background: #f6f9ff;
+}
+.member.on {
+  background: #f2f6ff;
+  border-color: #9ebbf8;
+}
+.member .bartrack {
+  margin: 12px 0;
+  height: 8px;
+}
+.member .avatar {
+  --av: 37px;
+}
+.member .pt b {
+  font-size: 1.2rem;
+}
+.stafftask {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  min-height: 81px;
+  padding: 12px 0;
+}
+.stafftask > .grow {
+  display: block;
+  text-align: left;
+  font-weight: 500;
+}
+.stafftask .when {
+  min-width: 0;
+}
+.stafftask .mark {
+  font-size: 0.86rem;
+}
+.stafftask .rowtitle {
+  overflow-wrap: anywhere;
+}
+.strip {
+  border-radius: 14px;
+  padding: 15px 18px;
+  font-size: 0.9rem;
+  font-weight: 400;
+  background: #edf3ff;
+  color: #304e82;
+  line-height: 1.7;
+}
+.strip.caution {
+  background: #fff3dc;
+  color: #814605;
+}
+.strip.green {
+  background: var(--mint);
+  color: #065f58;
+}
+.stevent {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 17px 22px;
+}
+.stevent + .stevent {
+  border-top: 1px solid var(--line);
+}
+.edate {
+  display: grid;
+  gap: 1px;
+  justify-items: center;
+  border-right: 1px solid var(--line);
+  padding-right: 17px;
+  font-size: 0.94rem;
+}
+.edate strong {
+  font-size: 1.17rem;
+}
+.stevent .linkitem {
+  font-size: 1.02rem;
+  display: inline;
+  text-align: left;
+}
+.headingline {
+  padding: 0 3px 10px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.agenda {
+  display: grid;
+  gap: 23px;
+}
+.eventbody {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.eventbody .tag {
+  min-width: 76px;
+}
+.eventbody .text {
+  font-size: 0.86rem;
+  margin: 6px 0 0 0;
+  padding: 0;
+  border-radius: 4px;
+  font-weight: 500;
+  display: block;
+  text-align: left;
+  max-width: 100%;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid #becbe0;
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 13px;
+  outline: none;
+  font-size: 1rem;
+  line-height: 1.5;
+  min-width: 0;
+}
+input,
+select {
+  height: 46px;
+}
+textarea {
+  resize: vertical;
+  min-height: 77px;
+  display: block;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #76849a;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  outline: none !important;
+}
+.selectwrap select {
+  padding-right: 38px;
+  background: white;
+}
+.field,
+.group {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  align-content: start;
+  margin: 0;
+}
+.field .selectwrap {
+  width: 100%;
+  min-width: 0;
+}
+.field .label,
+.group > .label,
+.lbl {
+  font-size: 0.905rem;
+  font-weight: 600;
+  gap: 9px;
+  color: #344560;
+  justify-content: space-between;
+}
+.lbl {
+  display: flex;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.label small,
+.lbl small {
+  font-weight: 400;
+}
+.label small.req {
+  color: var(--red);
+}
+.group .label {
+  margin: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.formgrid {
+  display: grid;
+  gap: 18px;
+}
+.formgrid .seg {
+  width: 100%;
+}
+.formgrid .seg button {
+  flex: 1;
+  justify-content: center;
+  padding: 0 5px;
+}
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.pick button {
+  font-size: 0.91rem;
+  font-weight: 500;
+  gap: 6px;
+  padding: 0 12px 0 7px;
+  min-height: 41px;
+  border: 1px solid var(--stroke);
+  border-radius: 30px;
+}
+.pick button:hover,
+.pick button.on {
+  background: #e9f1ff;
+  border-color: #6e9cf8;
+  color: var(--blueink);
+}
+.pick button.on {
+  box-shadow: inset 0 0 0 1px #5283e7;
+}
+.pick .avatar {
+  --av: 28px;
+}
+.pick small {
+  font-size: 0.78rem;
+}
+.datepicks {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.datepicks input {
+  width: auto;
+  flex: 1;
+  min-width: 160px;
+}
+.datepicks button {
+  font-size: 0.86rem;
+  padding: 0 11px;
+}
+.datehints {
+  font-size: 0.81rem;
+  color: var(--sub);
+  margin: 0;
+}
+.datehints button {
+  font-size: 0.82rem;
+  color: var(--blueink);
+}
+details {
+  padding: 0;
+}
+summary {
+  color: var(--blueink);
+  cursor: pointer;
+  font-size: 0.93rem;
+  font-weight: 600;
+  width: fit-content;
+  padding: 4px 0;
+}
+summary + .formgrid {
+  margin-top: 14px;
+}
+dialog {
+  border: 0;
+  padding: 0;
+  background: #fff;
+  box-shadow: 0 18px 80px #122c562e;
+  width: min(612px, calc(100vw - 40px));
+  max-width: none;
+  max-height: calc(100dvh - 44px);
+  border-radius: 26px;
+  color: var(--ink);
+  overflow: hidden;
+  outline: none;
+}
+dialog::backdrop {
+  background: #101e3c63;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: pop 0.16s ease-out;
+}
+dialog.sheet {
+  position: fixed;
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(558px, 100%);
+  border-radius: 27px 0 0 27px;
+}
+dialog.sheet[open] {
+  animation: slide 0.19s ease-out;
+}
+dialog.smallwin {
+  width: min(484px, calc(100vw - 32px));
+}
+@keyframes slide {
+  from {
+    transform: translateX(44px);
+    opacity: 0.4;
+  }
+}
+@keyframes pop {
+  from {
+    transform: translateY(6px);
+    opacity: 0.3;
+  }
+}
+.dialoghd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 19px 22px 12px 28px;
+}
+.dialoghd h2 {
+  font-size: 1.33rem;
+  font-weight: 700;
+}
+.dialoghd .ib {
+  margin-right: -4px;
+}
+.dialogbody {
+  overflow: auto;
+  padding: 9px 28px 22px;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.sheet .dialogbody {
+  flex: 1;
+}
+.dialogfoot {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 16px 26px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  background: #fbfcff;
+}
+.dialogfoot .btn {
+  padding: 0 18px;
+}
+.dialogfoot .text:first-child {
+  margin-right: auto;
+}
+.dialogform {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.formerror {
+  margin: 0 23px 11px;
+  color: #af3328;
+  background: #ffefec;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 0.89rem;
+  flex-shrink: 0;
+}
+.titlecard {
+  display: grid;
+  gap: 9px;
+  padding: 15px 17px;
+  background: #f3f6fb;
+  border-radius: 15px;
+  margin-bottom: 18px;
+}
+.titlecard h3 {
+  font-size: 1.04rem;
+}
+.bigtitle {
+  font-size: 1.38rem;
+  margin: 12px 0 19px;
+  line-height: 1.56;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px 10px;
+  align-items: center;
+  font-size: 0.96rem;
+}
+.facts dt {
+  color: var(--sub);
+  font-size: 0.9rem;
+}
+.facts dd {
+  overflow-wrap: anywhere;
+}
+.facts .text {
+  padding: 4px 10px;
+}
+.facts .avatar {
+  --av: 34px;
+}
+.part {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 21px;
+}
+.part > h3,
+.part > .between {
+  margin-bottom: 10px;
+}
+.part p {
+  line-height: 1.8;
+}
+.note {
+  padding: 15px 17px;
+  border-radius: 14px;
+  background: #f3f6fc;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.93rem;
+}
+.lineevt {
+  padding: 11px 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  font-weight: 500;
+}
+.history {
+  display: grid;
+  gap: 19px;
+  padding: 3px 0 9px 13px;
+  position: relative;
+}
+.history:before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 10px;
+  bottom: 25px;
+  width: 2px;
+  background: #dbe6fa;
+}
+.record {
+  position: relative;
+  padding-left: 12px;
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
+}
+.record:before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: -13px;
+  width: 10px;
+  height: 10px;
+  background: #94b5ed;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px white;
+}
+.record:first-child:before {
+  background: #2968e5;
+}
+.record .note {
+  margin-top: 8px;
+}
+.forecast {
+  display: grid;
+  gap: 9px;
+}
+.forecast .between .num {
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.choice button {
+  border-radius: 13px;
+  border: 1px solid var(--stroke);
+  height: 50px;
+  color: var(--sub);
+  font-size: 0.92rem;
+}
+.choice .on {
+  border-color: #5183f1;
+  box-shadow: inset 0 0 0 1px #5183f1;
+  color: var(--blueink);
+  background: #eef4ff;
+}
+.choice button:hover {
+  background: #eef4ff;
+}
+.menulist {
+  display: grid;
+  gap: 3px;
+}
+.menuitem {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 16px;
+  padding: 14px;
+  font-size: 0.99rem;
+  border-radius: 14px;
+  line-height: 1.6;
+}
+.menuitem:hover {
+  background: var(--paper);
+}
+.menuitem .ico {
+  color: var(--blue);
+}
+.menuitem small {
+  display: block;
+  font-weight: 400;
+}
+.menulist hr {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+}
+.menulist .danger .ico {
+  color: inherit;
+}
+.setupstaff {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 90px;
+  gap: 12px;
+  align-items: center;
+}
+.setupstaff .avatar {
+  --av: 35px;
+}
+.helptext {
+  display: grid;
+  gap: 22px;
+}
+.helptext p {
+  margin-top: 6px;
+  font-size: 0.94rem;
+  color: var(--sub);
+  line-height: 1.8;
+}
+#toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 26px;
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  width: max-content;
+  z-index: 33;
+  min-width: min(325px, calc(100vw - 32px));
+  padding: 13px 19px;
+  background: #24344f;
+  color: white;
+  border-radius: 14px;
+  font-size: 0.92rem;
+  box-shadow: 0 5px 22px #23355835;
+}
+#toast button {
+  color: #b8d2ff;
+  min-height: 32px;
+}
+#toast button:hover {
+  text-decoration: underline;
+}
+
+@media (min-width: 1500px) {
+  .panelhead {
+    padding: 22px 29px 12px;
+  }
+  .actionlist,
+  .board-load,
+  .soon {
+    padding-left: 29px;
+    padding-right: 29px;
+  }
+  .actionrow {
+    gap: 30px;
+  }
+  .rowtitle {
+    font-size: 1.065rem;
+  }
+  .rowmeta {
+    font-size: 0.91rem;
+  }
+  .rowmain .avatar {
+    --av: 47px;
+  }
+  .rowmain {
+    gap: 18px;
+  }
+  .tabbar {
+    padding: 0 26px;
+  }
+  .metric-value {
+    font-size: 2.92rem;
+  }
+  .actionlist {
+    padding-bottom: 14px;
+  }
+  .dateitem {
+    gap: 19px;
+  }
+  .personline {
+    gap: 16px;
+    grid-template-columns: minmax(123px, 1fr) minmax(90px, 1.45fr) 67px 43px;
+  }
+  .load-name .avatar {
+    --av: 37px;
+  }
+  .nav button {
+    font-size: 1rem;
+  }
+  .topbar {
+    height: 80px;
+  }
+  main {
+    padding-top: 33px;
+  }
+  .headline {
+    margin-bottom: 25px;
+  }
+}
+@media (max-width: 1230px) {
+  :root {
+    --mx: 28px;
+    --gap: 17px;
+    --radius: 19px;
+  }
+  .topbar {
+    gap: 26px;
+  }
+  .nav button {
+    padding: 0 13px;
+  }
+  .profile {
+    margin-left: 8px;
+    padding-left: 15px;
+  }
+  .metric {
+    padding: 0 19px;
+  }
+  .metric .label {
+    font-size: 0.98rem;
+  }
+  .metric-value {
+    font-size: 2.42rem;
+  }
+  .panelhead {
+    padding-left: 19px;
+    padding-right: 19px;
+  }
+  .actionlist,
+  .board-load,
+  .soon {
+    padding-left: 19px;
+    padding-right: 19px;
+  }
+  .actionrow {
+    gap: 13px;
+  }
+  .dash {
+    grid-template-columns: minmax(0, 1.57fr) minmax(369px, 1fr);
+  }
+  .personline {
+    gap: 9px;
+    grid-template-columns: 113px minmax(65px, 1.4fr) 60px 32px;
+  }
+  .dateitem {
+    gap: 9px;
+  }
+  .rowmain {
+    gap: 11px;
+  }
+  .tabbar {
+    padding: 0 14px;
+    gap: 8px;
+  }
+  .tabbar button {
+    padding: 0 10px;
+  }
+  .act {
+    min-width: 101px;
+    padding: 0 11px;
+  }
+  .rowmain .avatar {
+    --av: 38px;
+  }
+  .colrow {
+    padding-left: 18px;
+    padding-right: 18px;
+    gap: 10px;
+  }
+}
+@media (max-width: 1060px) {
+  :root {
+    --mx: 19px;
+    --gap: 14px;
+  }
+  .topbar {
+    gap: 18px;
+  }
+  .nav {
+    gap: 1px;
+  }
+  .nav button {
+    padding: 0 11px;
+    font-size: 0.9rem;
+    gap: 6px;
+  }
+  .profile > div {
+    display: none;
+  }
+  .brand {
+    font-size: 1.2rem;
+  }
+  .art {
+    right: 1%;
+    width: 35%;
+  }
+  .metrics {
+    gap: 12px;
+  }
+  .dash {
+    grid-template-columns: minmax(0, 1.5fr) minmax(321px, 1fr);
+  }
+  .actionrow {
+    gap: 10px;
+  }
+  .tabbar {
+    gap: 3px;
+  }
+  .tabbar button {
+    padding: 0 7px;
+    font-size: 0.87rem;
+  }
+  .rowmain {
+    gap: 9px;
+  }
+  .rowtitle {
+    font-size: 0.96rem;
+  }
+  .panelhead {
+    padding: 15px 16px 8px;
+  }
+  .actionlist,
+  .board-load,
+  .soon {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .personline {
+    gap: 6px;
+    grid-template-columns: 107px 1fr 56px 29px;
+  }
+  .load-name {
+    gap: 6px;
+  }
+  .load-foot {
+    font-size: 0.76rem;
+  }
+  .dateitem {
+    flex-wrap: nowrap;
+    font-size: 0.89rem;
+    gap: 8px;
+  }
+  .dateitem time {
+    font-size: 0.8rem;
+  }
+  .dateitem .tag {
+    font-size: 0.77rem;
+    padding: 4px 7px;
+  }
+  .headline .new-title {
+    gap: 9px;
+  }
+  .searchbtn {
+    min-width: 147px;
+  }
+  .searchbtn kbd {
+    display: none;
+  }
+  .controls {
+    gap: 9px;
+  }
+  .metric .label {
+    font-size: 0.92rem;
+  }
+  .metric {
+    height: 110px;
+    padding: 0 14px;
+  }
+  .colrow {
+    grid-template-columns: minmax(0, 2fr) 120px 140px 80px 88px 25px;
+  }
+  .act {
+    font-size: 0.85rem;
+    min-width: 88px;
+    padding: 0 9px;
+  }
+  .act .ico {
+    display: none;
+  }
+  .when {
+    min-width: 63px;
+    font-size: 0.85rem;
+  }
+}
+@media (max-width: 920px) {
+  .utility {
+    gap: 2px;
+  }
+  .profile {
+    display: none;
+  }
+  .brand svg {
+    width: 33px;
+    height: 33px;
+  }
+  .topbar {
+    gap: 8px;
+    height: 68px;
+  }
+  .nav button {
+    padding: 0 10px;
+    font-size: 0.89rem;
+  }
+  .nav .ico {
+    width: 19px;
+  }
+  .dash {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .right {
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .dateitem {
+    min-height: 66px;
+  }
+  .rowmain .avatar {
+    --av: 40px;
+  }
+  .rowtitle {
+    font-size: 1rem;
+  }
+  .art {
+    right: 3%;
+    width: 34%;
+    top: 65%;
+  }
+  .metric-value {
+    font-size: 2.22rem;
+  }
+  .act .ico {
+    display: inline;
+  }
+  .act {
+    min-width: 106px;
+  }
+  .actionrow {
+    gap: 20px;
+  }
+  .headline .datebtn {
+    font-size: 0.875rem;
+  }
+  .stafflayout {
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 1.4fr);
+  }
+  .stafflayout .pad {
+    padding: 16px;
+  }
+  .member {
+    padding: 13px;
+  }
+  .lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .colrow {
+    grid-template-columns: minmax(0, 2fr) 120px 130px 87px 20px;
+  }
+  .colrow .checkpoint {
+    display: none;
+  }
+  .searchbtn {
+    min-width: 0;
+    width: 46px;
+    padding: 0;
+    justify-content: center;
+  }
+  .searchbtn span {
+    display: none;
+  }
+  .new-title h1 {
+    font-size: 1.55rem;
+  }
+  .personline {
+    gap: 9px;
+  }
+  .stafftask {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .stafftask > .grow {
+    flex-basis: 60%;
+  }
+}
+@media (max-width: 780px) {
+  :root {
+    --mx: 15px;
+    --row: 76px;
+    scroll-padding-top: 72px;
+  }
+  .site-head {
+    z-index: 10;
+  }
+  .nav {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    justify-content: space-around;
+    gap: 0;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    padding: 6px 5px max(6px, env(safe-area-inset-bottom));
+  }
+  .nav button {
+    flex-direction: column;
+    font-size: 0.77rem;
+    gap: 3px;
+    height: 56px;
+    width: 24%;
+    padding: 0 3px;
+    border-radius: 16px;
+  }
+  .nav .ico {
+    width: 22px;
+  }
+  .topbar {
+    height: 60px;
+  }
+  .profile,
+  .profile > div {
+    display: flex;
+  }
+  .profile {
+    margin-left: 6px;
+    gap: 6px;
+    padding-left: 10px;
+  }
+  .profile > div {
+    flex-direction: column;
+  }
+  .profile .avatar {
+    --av: 34px;
+  }
+  .profile small {
+    font-size: 0.69rem;
+  }
+  .profile strong {
+    font-size: 0.8rem;
+  }
+  main {
+    padding: 18px 0 98px;
+  }
+  .new-title h1 {
+    font-size: 1.42rem;
+  }
+  .headline {
+    gap: 5px;
+    margin-bottom: 16px;
+  }
+  .headline .new-title {
+    align-items: start;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .datebtn {
+    padding: 0;
+    font-size: 0.82rem !important;
+    gap: 4px;
+  }
+  .datebtn > .ico:first-child {
+    display: none;
+  }
+  .datebtn .demo {
+    font-size: 0.67rem;
+  }
+  .quick {
+    padding: 0 15px;
+    height: 44px;
+    font-size: 0.92rem;
+    gap: 5px;
+  }
+  .searchbtn {
+    height: 42px;
+    width: 42px;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+    gap: 11px;
+  }
+  .metric {
+    height: 98px;
+    padding: 0 17px;
+  }
+  .art {
+    top: 50%;
+    right: 3%;
+    width: 37%;
+  }
+  .metric-value {
+    margin-top: 7px;
+  }
+  .right,
+  .stafflayout {
+    grid-template-columns: 1fr;
+  }
+  .dateitem {
+    min-height: 53px;
+  }
+  .dateitem time {
+    font-size: 0.87rem;
+  }
+  .dateitem .tag {
+    font-size: 0.8rem;
+  }
+  .personline {
+    grid-template-columns: 113px 1fr 61px 32px;
+    height: 45px;
+  }
+  .load-foot {
+    font-size: 0.805rem;
+  }
+  .panelhead h2 {
+    font-size: 1.095rem;
+  }
+  .section-title {
+    gap: 7px;
+  }
+  .section-title svg {
+    width: 21px;
+  }
+  .actionrow {
+    gap: 12px;
+  }
+  .when {
+    font-size: 0.81rem;
+  }
+  .filters > * {
+    max-width: 100%;
+  }
+  .filters .searchbox {
+    flex-basis: 100%;
+  }
+  .filters .selectwrap select {
+    max-width: 160px;
+  }
+  .pad {
+    padding: 16px;
+  }
+  .colrow.legend {
+    display: none;
+  }
+  .colrow {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 9px;
+    padding: 14px;
+  }
+  .colrow > span:first-child {
+    grid-column: 1/2;
+  }
+  .colrow > .load-name {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: 100%;
+  }
+  .colrow .when {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .colrow > .ico {
+    display: none;
+  }
+  .colrow > span:nth-child(3) {
+    text-align: right;
+  }
+  .colrow .checkpoint {
+    display: block;
+    font-size: 0.83rem;
+    grid-column: 1/-1;
+    color: var(--sub);
+  }
+  .colrow .checkpoint:before {
+    content: '次回確認　';
+  }
+  .stevent {
+    grid-template-columns: 72px 1fr;
+    gap: 12px;
+    padding: 14px;
+  }
+  .edate {
+    padding-right: 12px;
+  }
+  .stevent .controls {
+    grid-column: 1/-1;
+    justify-content: flex-end;
+  }
+  .eventbody {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .eventbody .tag {
+    min-width: 0;
+  }
+  .eventbody .grow {
+    width: 100%;
+  }
+  .btn.sm {
+    padding: 0 13px;
+  }
+  .seg button {
+    padding: 0 13px;
+  }
+  .tools {
+    margin-bottom: 14px;
+  }
+  .stafftask {
+    flex-wrap: nowrap;
+  }
+  #toast {
+    bottom: 87px;
+  }
+}
+@media (max-width: 580px) {
+  .tabbar {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .tabbar button {
+    font-size: 0.8rem;
+    height: 44px;
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .count {
+    min-width: 18px;
+    padding: 2px 5px;
+    font-size: 0.76rem;
+  }
+  .actionrow {
+    position: relative;
+    min-height: 99px;
+    gap: 6px;
+    padding: 12px 0;
+  }
+  .rowmain .avatar {
+    --av: 34px;
+  }
+  .rowmain {
+    min-height: 0;
+    align-items: flex-start;
+    align-self: stretch;
+  }
+  .rowtitle {
+    font-size: 0.95rem;
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+  .rowmeta {
+    font-size: 0.78rem;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .when {
+    font-size: 0.8rem;
+    min-width: 0;
+  }
+  .rowmain .when {
+    position: absolute;
+    left: 43px;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    text-align: left;
+  }
+  .rowmain .when .sdate {
+    margin: 0;
+  }
+  .when strong {
+    font-size: 0.81rem;
+  }
+  .rowmain > .grow {
+    padding-bottom: 23px;
+  }
+  .act {
+    min-width: 76px;
+    padding: 0 9px;
+    height: 36px;
+    font-size: 0.81rem;
+  }
+  .act .ico {
+    display: none;
+  }
+  .lanes {
+    grid-template-columns: 1fr;
+  }
+  .metric {
+    height: 94px;
+    padding: 0 13px;
+    border-radius: 17px;
+  }
+  .metric .label {
+    font-size: 0.84rem;
+  }
+  .art {
+    width: 35%;
+    right: 4%;
+    top: 62%;
+  }
+  .metric-value {
+    font-size: 2rem;
+    gap: 5px;
+  }
+  .metric-value small {
+    font-size: 0.83rem;
+  }
+  .profile > div {
+    display: none;
+  }
+  .brand {
+    font-size: 1.12rem;
+  }
+  .brand svg {
+    width: 31px;
+    height: 31px;
+  }
+  .headingline h2 {
+    font-size: 1.1rem;
+  }
+  .headline .searchbtn {
+    display: none;
+  }
+  .headline .quick {
+    font-size: 0.86rem;
+    padding: 0 13px;
+  }
+  .new-title h1 {
+    font-size: 1.33rem;
+  }
+  .headline .datebtn {
+    font-size: 0.77rem !important;
+  }
+  .datebtn .ico {
+    width: 14px;
+  }
+  .dialoghd {
+    padding: 14px 16px 8px 19px;
+  }
+  .dialoghd h2 {
+    font-size: 1.19rem;
+  }
+  .dialogbody {
+    padding: 8px 18px 20px;
+  }
+  .dialogfoot {
+    padding: 13px 16px;
+    gap: 6px;
+  }
+  .dialogfoot .btn {
+    padding: 0 13px;
+    font-size: 0.87rem;
+    min-height: 42px;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .choice {
+    gap: 6px;
+  }
+  .choice button {
+    font-size: 0.84rem;
+  }
+  .pick button {
+    padding: 0 8px 0 5px;
+  }
+  .pick .avatar {
+    --av: 25px;
+  }
+  .facts {
+    grid-template-columns: 85px minmax(0, 1fr);
+    font-size: 0.89rem;
+  }
+  .facts dt {
+    font-size: 0.82rem;
+  }
+  .facts .text {
+    font-size: 0.83rem;
+  }
+  .datepicks input {
+    flex: 1 1 100%;
+  }
+  .dialogfoot .text {
+    margin: 0;
+  }
+  dialog,
+  dialog.smallwin {
+    width: calc(100% - 18px);
+    max-height: calc(100dvh - 20px);
+    border-radius: 20px;
+  }
+  dialog.sheet {
+    border-radius: 0;
+  }
+  .fields.datefields {
+    grid-template-columns: 1fr;
+  }
+  .stafftask {
+    flex-wrap: wrap;
+  }
+  .formgrid {
+    gap: 15px;
+  }
+  .profile {
+    padding-left: 7px;
+  }
+  .group .label {
+    flex-wrap: wrap;
+  }
+  .pad {
+    padding: 14px;
+  }
+  .load-name {
+    font-size: 0.87rem;
+  }
+  .tag {
+    font-size: 0.77rem;
+  }
+  .menuitem {
+    padding: 10px;
+  }
+  .mark {
+    white-space: normal;
+  }
+  .filters {
+    gap: 8px;
+  }
+  .filters .selectwrap select {
+    max-width: 137px;
+  }
+  .controls {
+    gap: 6px;
+  }
+  .personline {
+    gap: 7px;
+  }
+  .stafflayout .panelhead {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 390px) {
+  :root {
+    --mx: 11px;
+  }
+  .metric {
+    padding: 0 11px;
+  }
+  .quick .ico {
+    width: 18px;
+  }
+  .headline .quick {
+    padding: 0 10px;
+    font-size: 0.8rem;
+  }
+  .profile {
+    display: none;
+  }
+  .tabbar .count {
+    display: none;
+  }
+  .headline .datebtn {
+    font-size: 0.73rem !important;
+  }
+  .datebtn .demo {
+    padding: 2px 4px;
+  }
+  .personline {
+    grid-template-columns: 97px 1fr 57px 30px;
+  }
+  .load-name {
+    font-size: 0.8rem;
+  }
+  .nav button {
+    font-size: 0.7rem;
+  }
+  .rowmain .avatar {
+    display: none;
+  }
+  .rowmain .when {
+    left: 0;
+  }
+  .seg button {
+    font-size: 0.84rem;
+    padding: 0 10px;
+  }
+  .btn {
+    padding: 0 14px;
+  }
+  .dialogfoot {
+    flex-wrap: wrap;
+  }
+  .act {
+    min-width: 69px;
+  }
+  .filters .selectwrap select {
+    font-size: 0.83rem;
+    max-width: 129px;
+  }
+  .field .label {
+    font-size: 0.85rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.sort .selectwrap select {
+  height: 35px;
+  background: transparent;
+  padding: 0 23px 0 2px;
+  width: auto;
+}
+.sort .selectwrap > .ico {
+  right: 0;
+}
+.formgrid .selectwrap {
+  max-width: 100%;
+}
+.formgrid .selectwrap select {
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.formgrid .strip {
+  padding: 11px 14px;
+}
+.formgrid .pick button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#pickers > .selectwrap {
+  width: 100%;
+}
+#toast {
+  flex-wrap: wrap;
+  gap: 14px 23px;
+}
+#toast .break {
+  flex: 1 1 145px;
+}
+#toast button {
+  white-space: nowrap;
+}
+@media (min-width: 921px) {
+  .balanced .right {
+    align-self: stretch;
+    grid-template-rows: auto 1fr;
+  }
+  .balanced .right > .panel:last-child {
+    display: flex;
+    flex-direction: column;
+  }
+  .balanced .soon {
+    display: grid;
+    flex: 1;
+  }
+  .balanced .soon .dateitem {
+    min-height: 0;
+  }
+}
+@media (min-width: 921px) and (max-height: 875px) {
+  :root {
+    --gap: 16px;
+    --row: clamp(63px, calc((100vh - 376px) / 6), 79px);
+    --radius: 19px;
+  }
+  .topbar {
+    height: 63px;
+  }
+  .brand svg {
+    width: 35px;
+    height: 35px;
+  }
+  .nav button {
+    height: 40px;
+  }
+  main {
+    padding: 17px 0;
+  }
+  .headline {
+    margin-bottom: 16px;
+  }
+  .quick,
+  .searchbtn {
+    height: 43px;
+  }
+  .headline h1 {
+    font-size: 1.66rem;
+  }
+  .metric {
+    height: 99px;
+  }
+  .metric .label {
+    font-size: 0.97rem;
+  }
+  .metric-value {
+    font-size: 2.22rem;
+    margin-top: 5px;
+  }
+  .panelhead {
+    padding-top: 12px;
+    padding-bottom: 6px;
+  }
+  .panelhead h2 {
+    font-size: 1.12rem;
+  }
+  .tabbar button {
+    height: 40px;
+  }
+  .rowmeta {
+    margin-top: 3px;
+  }
+  .rowmain .avatar {
+    --av: 38px;
+  }
+  .personline {
+    height: calc(var(--row) * 0.575);
+  }
+  .load-foot {
+    margin-top: 6px;
+    padding-top: 7px;
+  }
+  .board-load,
+  .soon {
+    padding-bottom: 9px;
+  }
+  .actionlist {
+    padding-bottom: 4px;
+  }
+  .dateitem {
+    min-height: calc(var(--row) * 0.635);
+  }
+  .act {
+    height: 36px;
+  }
+}
+@media (max-width: 580px) {
+  #toast .break {
+    flex-basis: 100%;
+  }
+  #toast {
+    gap: 5px 20px;
+    justify-content: flex-end;
+  }
+  #toast .break {
+    font-size: 0.86rem;
+  }
+  .formgrid,
+  .dialogform,
+  .formgrid .selectwrap,
+  .formgrid > * {
+    min-width: 0;
+  }
+  .forecast .between {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .dialogbody {
+    overflow-x: hidden;
+  }
+}
+
+/* 初回の空状態と職員名簿 */
+.loading {
+  padding: 32px;
+  color: var(--sub);
+}
+body[aria-busy='true'] {
+  cursor: progress;
+}
+body[aria-busy='true'] button {
+  pointer-events: none;
+}
+#notice {
+  padding: 9px 0;
+  background: #fff2d8;
+  color: #754813;
+  font-size: 0.93rem;
+}
+#notice .shell {
+  justify-content: space-between;
+}
+.profile {
+  border-radius: 0;
+  text-align: left;
+}
+.profile:hover {
+  color: var(--blueink);
+}
+.profileLabel {
+  min-width: 0;
+  max-width: 9em;
+}
+.profileLabel .cut {
+  display: block;
+}
+.todayDate {
+  font-size: 0.96rem;
+  color: var(--sub);
+  margin-left: 4px;
+}
+.monogram {
+  display: inline-grid;
+  place-items: center;
+  font-size: calc(var(--av, 40px) * 0.43);
+  line-height: 1;
+  font-weight: 700;
+}
+.tone0 {
+  color: #314f91;
+  background: #d8e7ff;
+}
+.tone1 {
+  color: #12665e;
+  background: #cceee3;
+}
+.tone2 {
+  color: #874326;
+  background: #ffe3ce;
+}
+.tone3 {
+  color: #603e8b;
+  background: #e9ddff;
+}
+.tone4 {
+  color: #913d5c;
+  background: #fbe0eb;
+}
+.tone5 {
+  color: #135978;
+  background: #d9f1fc;
+}
+.center {
+  justify-content: center;
+}
+.welcome {
+  text-align: center;
+  padding: 23px 10px 40px;
+}
+.welcomeArt {
+  position: relative;
+  height: 100px;
+  width: 146px;
+  margin: 0 auto 8px;
+  isolation: isolate;
+}
+.welcomeArt .art {
+  width: 100%;
+  height: 100%;
+  right: 5%;
+}
+.welcome h2 {
+  font-size: 1.23rem;
+}
+.welcome p {
+  color: var(--sub);
+  font-size: 0.96rem;
+  max-width: 26em;
+  margin: 10px auto 22px;
+}
+.emptyNote {
+  padding: 16px 0 21px;
+  color: var(--sub);
+  font-size: 0.925rem;
+}
+.staffIntro {
+  line-height: 1.7;
+  color: var(--sub);
+  font-size: 0.91rem;
+}
+.personEdit {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 74px 120px;
+  gap: 12px;
+  align-items: end;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.personEdit.archived {
+  background: #f5f7fa;
+}
+.pickFace {
+  --av: 39px;
+  margin-bottom: 3px;
+  border-radius: 50%;
+}
+.pickFace:hover {
+  box-shadow: 0 0 0 3px #bbd4fc;
+}
+.memberStatus {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  align-self: center;
+  color: var(--sub);
+  font-size: 0.82rem;
+}
+.memberStatus .text {
+  font-size: 0.82rem;
+  margin: 0;
+}
+#addMember {
+  margin: 14px 0;
+}
+#inlineField {
+  margin: 4px 0;
+}
+.formgrid .group .label .text {
+  margin: 0;
+  min-height: 34px;
+}
+.stafflayout .member .load-name {
+  min-width: 0;
+}
+.bartrack {
+  min-width: 0;
+}
+.mark,
+.rowmeta,
+.history,
+.note,
+.eventbody,
+.profileLabel {
+  overflow-wrap: anywhere;
+}
+[aria-disabled='true'],
+button:disabled {
+  cursor: not-allowed;
+}
+@media (max-width: 1120px) {
+  .profileLabel {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .todayDate {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+  .welcome {
+    padding: 20px 2px;
+  }
+  .welcomeArt {
+    height: 80px;
+    width: 115px;
+  }
+  .welcome h2 {
+    font-size: 1.08rem;
+  }
+  .welcome p {
+    font-size: 0.9rem;
+  }
+  .profileLabel {
+    display: block;
+    font-size: 0.82rem;
+  }
+  .profile {
+    border-left: none;
+  }
+  .todayDate {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 580px) {
+  .personEdit {
+    grid-template-columns: 38px minmax(0, 1fr) 65px;
+    gap: 8px;
+  }
+  .memberStatus {
+    grid-column: 2/-1;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .profileLabel {
+    display: none;
+  }
+  .profile {
+    padding-left: 0;
+  }
+  .todayDate {
+    font-size: 0.77rem;
+  }
+  .welcome .btn {
+    font-size: 0.85rem;
+    padding: 0 13px;
+  }
+  .staffIntro {
+    font-size: 0.86rem;
+  }
+}
+
+body.saving {
+  cursor: progress;
+}
+body.saving button {
+  pointer-events: none;
+}
+body.saving .btn.primary {
+  opacity: 0.65;
+}
+</style>
+</head>
+<body>
+<header class="site-head"><div class="shell topbar" id="top"></div></header>
+<div id="notice" role="status" hidden></div>
+<main class="shell" id="main"><p class="loading">台帳を開いています…</p></main>
+<dialog id="dialog" aria-labelledby="modtitle"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<input id="importFile" type="file" accept=".json,application/json" hidden>
+<noscript>わりふり帳の操作にはブラウザのJavaScriptを有効にしてください。</noscript>
+<script>
+"use strict";
+(() => {
+const paths = {
+  home: 'M3 10.2 12 3l9 7.2v9.3a1.5 1.5 0 0 1-1.5 1.5H15v-7H9v7H4.5A1.5 1.5 0 0 1 3 19.5z',
+  list: 'M8.5 5H5a1.7 1.7 0 0 0-1.7 1.7v13A1.7 1.7 0 0 0 5 21.4h14a1.7 1.7 0 0 0 1.7-1.7v-13A1.7 1.7 0 0 0 19 5h-3.5M8.5 2.5h7v5h-7zM8 12h.2m3.2 0h5M8 16.3h.2m3.2 0h5',
+  users:
+    'M14 20v-1.6c0-2.7-2-4.3-4.4-4.3H6.4C4 14.1 2 15.7 2 18.4V20m9.8-12a3.8 3.8 0 1 1-7.6 0 3.8 3.8 0 1 1 7.6 0ZM16 4.5a3.7 3.7 0 0 1 0 7.1M17.7 14.5c2.7.4 4.3 1.9 4.3 4.2V20',
+  calendar:
+    'M5 4.5h14a2 2 0 0 1 2 2v12.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2ZM7.5 2.5v4m9-4v4M3 9.8h18M7.5 14h.1m4.4 0h.1m4.4 0h.1m-9.1 3.5h.1m4.4 0h.1',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3.1 3.1 0 1 1 4.5 2.8c-1.3.8-1.5 1.2-1.5 2.4M12 17.5v.01',
+  settings:
+    'M10 2h4l.6 2.4 2 .85 2.2-1.25 2.8 2.85-1.22 2.1.82 2.05 2.1.4v2.9l-2.4.6-.9 1.9 1.15 1.95-2.8 2.8-2.25-1.2-1.9.75L13.8 23h-3.6l-.65-2.3-2-.8-2.1 1.2-2.7-2.8 1.2-2.1-.8-2L1 13.6v-3.4l2.3-.6.8-2L3 5.7 5.7 3l2 1.2 1.8-.7zM15.6 12a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 1 1 7.2 0Z',
+  plus: 'M12 4v16M4 12h16',
+  close: 'M5.5 5.5l13 13m0-13-13 13',
+  down: 'M6 9l6 6 6-6',
+  right: 'M9 6l6 6-6 6',
+  search: 'M17.4 10.4a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15.6 15.6 21 21',
+  checklist: 'm2.5 6 1.8 1.8L8 4m3 2h10M2.5 12l1.8 1.8L8 10m3 2h10M2.5 18l1.8 1.8L8 16m3 2h10',
+  check: 'm4 12 5.2 5.3L20 6.5',
+  verify: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7.5 12l3 3 6-6',
+  chat: 'M5.2 3.8h13.6A2.7 2.7 0 0 1 21.5 6.5v8a2.7 2.7 0 0 1-2.7 2.7H10L4 21v-4.2a2.8 2.8 0 0 1-1.5-2.4V6.5a2.7 2.7 0 0 1 2.7-2.7ZM7.5 10.4h.1m4.3 0h.1m4.4 0h.1',
+  sort: 'M3 6.5h18M3 12h13M3 17.5h7',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 11v5M12 7.5v.01',
+  board: 'M3 4h18v16H3zM9 4v16m6-16v16',
+  edit: 'm4 15-1 6 6-1L21 8l-5-5zm9-9 5 5',
+  clock: 'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM12 6v6l4 2.4',
+  refresh: 'M4 10a8.3 8.3 0 1 1 .2 5M4 4v6h6',
+  download: 'M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4',
+  upload: 'M12 15V3M7 8l5-5 5 5M3 16v4h18v-4',
+  trash: 'M3 6h18M9 6V3h6v3M5.5 6l1 15h11l1-15M10 10v7m4-7v7',
+  link: 'M10 13.5a4.5 4.5 0 0 0 6.8.5l3.1-3.1A4.7 4.7 0 0 0 13.2 4L11 6.2M14 10.5a4.5 4.5 0 0 0-6.8-.5l-3.1 3.1A4.7 4.7 0 0 0 10.8 20l2.2-2.2',
+  user: 'M16.3 7a4.3 4.3 0 1 1-8.6 0 4.3 4.3 0 1 1 8.6 0ZM4 21v-1.7a5.2 5.2 0 0 1 5.2-5.2h5.6a5.2 5.2 0 0 1 5.2 5.2V21',
+  swap: 'M4 7h16l-4-4M20 17H4l4 4',
+  bars: 'M4 19v-5m8 5V5m8 14V9',
+};
+function icon(k, s = 21) {
+  return `<svg class="ico" aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[k]}"/></svg>`;
+}
+const logo =
+  '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="10" width="28" height="28" rx="8.5" fill="#38cdb0"/><rect x="9" y="2" width="29" height="29" rx="9" fill="#275fe0"/><path d="M9 10h11a9 9 0 019 9v12H18a9 9 0 01-9-9Z" fill="#1c53d3"/><path d="m16.3 16.6 5 5 9.6-10.2" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 役割が分かる小さな挿絵。すべてファイルに内蔵
+function art(k) {
+  const palette = {
+    me: ['#9dbeff', '#5e98ff', '#2661e1', '#184bba'],
+    ask: ['#89e0c7', '#4ac6a3', '#0ba78d', '#007b6e'],
+    late: ['#ffc2ad', '#ff927b', '#f36156', '#d24541'],
+    open: ['#cbbefd', '#a48bfa', '#8661e8', '#633fc9'],
+  };
+  const [a, b, c, d] = palette[k];
+  const id = 'paint' + k,
+    grad = 'url(#' + id + ')';
+  const drawing = {
+    me: `<g transform="rotate(10 64 52)"><rect x="39" y="15" width="52" height="67" rx="8" fill="${a}"/></g><g transform="rotate(-9 53 54)"><rect x="24" y="16" width="57" height="69" rx="9" fill="${grad}"/><rect x="30" y="23" width="45" height="55" rx="5" fill="#fff"/><rect x="40" y="11" width="25" height="16" rx="5" fill="${c}"/><circle cx="52.5" cy="14" r="6.2" fill="${c}"/><circle cx="52.5" cy="14" r="2.4" fill="white"/><path d="M39 38h27m-27 10h21m-21 10h12" stroke="${a}" stroke-width="4.2" stroke-linecap="round"/></g><circle cx="83" cy="66" r="21" fill="${c}"/><circle cx="83" cy="66" r="17" fill="${grad}"/><path d="m74 66 6 6 12-13" stroke="white" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"/>`,
+    ask: `<g transform="rotate(7 75 55)"><path d="M47 37h43a15 15 0 0 1 15 15v10a15 15 0 0 1-13 15l2 10-16-10H57a15 15 0 0 1-15-15V43Z" fill="${a}"/><path d="M76 55h16M64 64h28" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g><g transform="rotate(-7 50 44)"><path d="M30 17h34a18 18 0 0 1 18 18v10a18 18 0 0 1-18 18H41L24 75l2-13a17 17 0 0 1-14-17V35a18 18 0 0 1 18-18" fill="${grad}"/><g fill="#fff"><circle cx="31" cy="40" r="4.2"/><circle cx="47" cy="40" r="4.2"/><circle cx="63" cy="40" r="4.2"/></g></g>`,
+    late: `<g transform="rotate(-9 53 48)"><rect x="16" y="17" width="72" height="62" rx="10" fill="${a}"/><rect x="16" y="16" width="72" height="59" rx="10" fill="white"/><path d="M16 36V26a10 10 0 0 1 10-10h52a10 10 0 0 1 10 10v10Z" fill="${grad}"/><path d="M34 10v14m36-14v14" stroke="${d}" stroke-width="6" stroke-linecap="round"/><path d="M30 47h1m12 0h1m12 0h1m-27 13h1m12 0h1m12 0h1" stroke="${a}" stroke-width="7" stroke-linecap="round"/></g><circle cx="84" cy="65" r="23" fill="${c}"/><circle cx="84" cy="65" r="18" fill="#fff8f4"/><path d="M84 54v12l8 5" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+    open: `<g transform="rotate(-7 57 47)"><path d="M14 25a8 8 0 0 1 8-8h20l8 9h39a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H23a9 9 0 0 1-9-9Z" fill="${c}"/><rect x="30" y="23" width="56" height="46" rx="4" fill="${a}" transform="rotate(12 60 40)"/><rect x="23" y="27" width="64" height="44" rx="4" fill="white" transform="rotate(3 50 45)"/><path d="M14 46q-1-7 7-7h32l8 3h38q9 0 6 9l-9 24q-2 6-9 6H24q-7 0-8-8Z" fill="${grad}"/><path d="M29 53h20" stroke="white" opacity=".92" stroke-width="4.2" stroke-linecap="round"/></g>`,
+  };
+  return `<svg class="art" viewBox="0 0 120 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2=".88" y2="1"><stop stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><ellipse cx="61" cy="87" rx="39" ry="5" fill="${b}" opacity=".17"/><path d="M103 10q1.4 8 8 9-6.5 1-8 9-1.5-8-8-9 6.5-1 8-9M9 59q1 5 5.6 6Q10 66 9 71q-1-5-5.5-6Q8 64 9 59" fill="${b}"/><circle cx="15" cy="14" r="3" fill="${a}"/><circle cx="112" cy="43" r="2.5" fill="${a}"/>${drawing[k]}</svg>`;
+}
+function face(i) {
+  if (i < 0)
+    return (
+      '<span class="avatar flex" style="justify-content:center;color:#73839c;background:#edf1f8">' +
+      icon('user') +
+      '</span>'
+    );
+  i = i % 6;
+  const bg = ['#f8ded7', '#d2e7ff', '#ffedbc', '#d6eee7', '#e5dcff', '#d4e2ff'][i],
+    hair = ['#593631', '#253450', '#6e4536', '#383747', '#392c3a', '#293957'][i],
+    jacket = ['#cb6762', '#4163a4', '#f0aa3b', '#388e89', '#8463c4', '#264785'][i],
+    female = i % 2 === 0,
+    glasses = i === 3 || i === 5,
+    skin = i === 3 ? '#f3b48a' : '#ffcea9';
+  const back = [
+    'M15 44Q8 5 32 6q19 1 18 27l-1 15-36 1Z',
+    'M15 30Q11 8 30 8 50 6 48 32Z',
+    'M12 34Q11 7 32 7 54 9 51 40L44 49H17Z',
+    'M15 31Q11 7 31 8 51 6 49 32Z',
+    'M12 49Q16 41 14 28 14 6 33 7 50 8 50 32q-2 10 3 15l-14 5Z',
+    'M14 30Q12 6 33 8 51 8 49 30Z',
+  ][i];
+  const bang = [
+    'M15 31Q12 6 32 7 50 7 49 30q-12-2-18-14-3 8-16 15',
+    'M14 29 11 15l6 1-1-6 8 1Q47-2 49 25l-2 6-5-13q-9 7-21 6l-4 7',
+    'M13 31Q10 9 30 8 51 6 50 32L40 21l-2 3-4-7-3 6-8-1-6 12',
+    'M13 28Q13 4 37 8 51 9 48 30l-5-10-14 1-9-2-4 11',
+    'M14 35Q11 7 33 7 51 8 49 31l-8-7-4-8Q31 26 19 27l-4 9',
+    'M14 31Q10 9 29 7l6 2q15-2 14 19l-7-7-6-3q-6 5-16 6l-4 8',
+  ][i];
+  return `<svg class="avatar" viewBox="0 0 64 64" aria-hidden="true" style="background:${bg};overflow:hidden"><path d="${back}" fill="${hair}"/>${i === 0 ? '<circle cx="17" cy="37" r="10" fill="' + hair + '"/>' : ''}<path d="M5 68Q8 48 32 47 55 48 59 68" fill="${jacket}"/><path d="M22 48 32 65l10-17-10-3" fill="white"/><rect x="27" y="40" width="10" height="13" rx="4" fill="${skin}"/><ellipse cx="16" cy="32" rx="3" ry="4" fill="${skin}"/><ellipse cx="48" cy="32" rx="3" ry="4" fill="${skin}"/><rect x="16" y="11" width="32" height="35" rx="15.7" fill="${skin}"/><path d="${bang}" fill="${hair}"/><g fill="#2d2931"><ellipse cx="25.2" cy="30.6" rx="1.45" ry="1.9"/><ellipse cx="38.8" cy="30.6" rx="1.45" ry="1.9"/></g><g fill="none" stroke-linecap="round"><path d="M22 26q3-1.7 6-.6m8 0q3-1.1 6 .6" stroke="${hair}" stroke-width="1.2"/><path d="M28.4 37.1q3.5 3.8 7.2 0" stroke="#ad5a44" stroke-width="1.7"/>${glasses ? '<path d="M19 28h11v4q0 3-5 3t-6-4Zm15 0h11v3q0 4-5.5 4T34 31Zm-4 2h4" stroke="#363547" stroke-width="1.75"/>' : ''}</g>${female ? '<path d="M21.5 35h2.7m15.7 0h2.7" stroke="#ef9b85" stroke-linecap="round" stroke-width="2.75"/>' : '<path d="m28 52 4-1 4 1-2.5 4 2 8h-7l2-8Z" fill="' + (i === 5 ? '#487bdb' : '#244879') + '"/>'}</svg>`;
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (x) =>
+  String(x ?? '').replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch],
+  );
+const opt = (arr, cur) =>
+  arr
+    .map((o) => {
+      const [v, l] = Array.isArray(o) ? o : [o, o];
+      return `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`;
+    })
+    .join('');
+const uniq = () =>
+  'k' + Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
+const roles = {
+    me: '自分の確認待ち',
+    work: '担当者作業中',
+    wait: '回答待ち',
+    none: '未割当',
+    done: '完了',
+  },
+  weights = ['', '軽', '中', '重'];
+const kinds = ['一般', '照会', '議会対応', '苦情対応', '定例業務', '他課調整', '予算', '庁内説明'],
+  ekinds = ['決裁', '他課調整', '議会', '幹部説明', 'その他'];
+const iso = (n) => new Date(n).toISOString().slice(0, 10);
+const asDate = (d) => new Date(d + 'T00:00:00Z');
+const validDate = (d) =>
+  typeof d === 'string' &&
+  /^(19|20|21)\d\d-\d\d-\d\d$/.test(d) &&
+  !isNaN(+asDate(d)) &&
+  iso(asDate(d)) === d;
+const add = (d, n) => iso(+asDate(d) + 86400000 * n);
+const days = (d, base = db.day) => (asDate(d) - asDate(base)) / 86400000;
+const dow = (d) => '日月火水木金土'[asDate(d).getUTCDay()];
+const md = (d) => (d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '未定');
+const shortDate = (d) => (d ? md(d) + '（' + dow(d) + '）' : '未定');
+function fullDate(d) {
+  return d ? `${d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日（${dow(d)}）` : '未定';
+}
+function suggest(due, after = false, base = db.day) {
+  if (!validDate(due)) due = '';
+  let n = due && !after ? Math.max(1, Math.ceil(days(due, base) / 2)) : 1,
+    dt = add(base, n);
+  while ([0, 6].includes(asDate(dt).getUTCDay())) dt = add(dt, 1);
+  if (due && due < dt) dt = due < base ? base : due;
+  return dt > '2199-12-31' ? '2199-12-31' : dt;
+}
+// 表示中の日付は常に日本の暦日。勤務先 PC のタイムゾーンに依存しない。
+function today(now = Date.now()) {
+  return iso(Number(now) + 9 * 3600000);
+}
+function emptyLedger(day = today()) {
+  return { v: 2, day, profile: { office: '', label: '' }, team: [], tasks: [], events: [] };
+}
+let db = emptyLedger(),
+  demo = false;
+const members = () => db.team.filter((u) => !u.archived);
+const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+function portrait(u) {
+  if (!u) return face(-1);
+  if (u.avatar >= 0) return face(u.avatar);
+  const letter = Array.from(u.name.trim())[0] || '職';
+  const tone = [...u.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 6;
+  return `<span class="avatar monogram tone${tone}" aria-hidden="true">${esc(letter)}</span>`;
+}
+
+const task = (id) => db.tasks.find((t) => t.id === id),
+  eventBy = (id) => db.events.find((e) => e.id === id),
+  person = (id) => db.team.find((u) => u.id === id),
+  nameOf = (id) => person(id)?.name || '未割当',
+  av = (id) => portrait(person(id));
+const active = () => db.tasks.filter((t) => t.state !== 'done'),
+  assigned = (id) => active().filter((t) => t.owner === id),
+  score = (id) => assigned(id).reduce((a, t) => a + t.w, 0);
+const rank = (n, cap) => (n >= cap ? 'high' : n >= 0.8 * cap ? 'near' : 'normal');
+const rankname = (n, cap) => ({ high: '高め', near: '注意', normal: '通常' })[rank(n, cap)];
+const needs = (s) => s === 'work' || s === 'wait';
+const late = (t) => !!t.due && t.due < db.day,
+  ask = (t) => needs(t.state) && !!t.check && t.check <= db.day;
+const inHome = (t) => late(t) || t.due === db.day || ask(t) || t.state === 'me' || t.state === 'none';
+const before = (a, b) => (a || 'z').localeCompare(b || 'z');
+const deadline = (a, b) => before(a.due, b.due);
+const priority = (t) =>
+  late(t) ? 0 : t.due === db.day ? 1 : t.state === 'me' ? 2 : t.state === 'none' ? 3 : 4;
+const byPriority = (a, b) => priority(a) - priority(b) || deadline(a, b);
+const openEvents = () => db.events.filter((e) => !e.done).sort((a, b) => before(a.date, b.date));
+const checkLimit = (due, day) => (due && due < day ? day : due);
+function problem(t, base) {
+  if (!t.title.trim()) return '件名を入力してください。';
+  if (!validDate(t.asked) || t.asked > base) return '依頼日は今日以前の日付を選んでください。';
+  if (t.due && (!validDate(t.due) || t.due < t.asked))
+    return '最終期限は依頼日以降の日付を選んでください。';
+  if (t.state === 'wait' && !t.other.trim()) return '回答を待っている相手先を入力してください。';
+  if (needs(t.state)) {
+    if (!validDate(t.check) || t.check < t.asked) return '次回確認日は依頼日以降の日付を選んでください。';
+    if (t.due && t.check > checkLimit(t.due, base))
+      return t.due < base
+        ? '期限を過ぎています。次回確認日を本日以前にするか、最終期限を見直してください。'
+        : '次回確認日は最終期限までの日付にしてください。';
+  }
+  return '';
+}
+// ファイル復元時と保存前に同一の整合性ルールを適用する。
+const LIMIT = 24 * 1024 * 1024;
+function validated(o) {
+  const arr = (a, max) => Array.isArray(a) && a.length <= max;
+  const str = (s, n, req = false) =>
+    typeof s === 'string' && s.length <= n && (!req || s.trim().length > 0);
+  const key = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,70}$/.test(x);
+  const check = (ok, msg) => {
+    if (!ok) throw new Error(msg || 'データ形式または項目が正しくありません。');
+  };
+  const ids = (a) => {
+    const set = new Set(a.map((x) => x?.id));
+    check(a.length === set.size && [...set].every(key), 'IDが正しくないか、重複しています。');
+    return set;
+  };
+  check(
+    o?.v === 2 && validDate(o.day) && arr(o.team, 500) && arr(o.tasks, 10000) && arr(o.events, 10000),
+    '形式と上限を確認してください。職員500人、案件・日程は各1万件までです。',
+  );
+  check(str(o.profile?.office, 30) && str(o.profile.label, 24), '所属・表示名を確認してください。');
+  const us = ids(o.team),
+    ts = ids(o.tasks);
+  ids(o.events);
+  const hidden = new Set();
+  for (const u of o.team) {
+    check(
+      str(u.name, 24, true) && Number.isInteger(u.cap) && u.cap >= 1 && u.cap <= 99,
+      '職員名または目安点が正しくありません。',
+    );
+    check(
+      typeof u.archived === 'boolean' && Number.isInteger(u.avatar) && u.avatar >= -1 && u.avatar <= 5,
+      '職員の設定を確認してください。',
+    );
+    if (u.archived) hidden.add(u.id);
+  }
+  check(
+    !us.has('none') && new Set(o.team.map((u) => normalizeName(u.name))).size === o.team.length,
+    '職員の表示名やIDが重複しています。',
+  );
+  for (const t of o.tasks) {
+    check(
+      typeof t.state === 'string' &&
+        Object.hasOwn(roles, t.state) &&
+        str(t.title, 100, true) &&
+        str(t.note, 1000) &&
+        str(t.other, 60) &&
+        kinds.includes(t.kind) &&
+        [1, 2, 3].includes(t.w),
+    );
+    check(t.state === 'none' ? t.owner === '' : us.has(t.owner), '担当者が見つかりません。');
+    check(t.state === 'done' || !hidden.has(t.owner), '在籍外の職員に未完了の案件が残っています。');
+    check(
+      (t.due === '' || validDate(t.due)) &&
+        validDate(t.asked) &&
+        (t.state === 'wait' ? t.other.trim() : t.other === '') &&
+        (needs(t.state) ? validDate(t.check) : t.check === '') &&
+        (t.state === 'done'
+          ? validDate(t.closed) && t.closed <= o.day && t.closed >= t.asked
+          : t.closed === ''),
+      '案件の状態と日付が一致しません。',
+    );
+    const msg = problem(t, o.day);
+    check(!msg, msg);
+    check(
+      arr(t.history, 20000) &&
+        t.history.length &&
+        t.history.every((h) => h && validDate(h.date) && str(h.text, 2400, true) && str(h.memo, 500)),
+    );
+  }
+  for (const e of o.events)
+    check(
+      str(e.title, 100, true) &&
+        validDate(e.date) &&
+        ekinds.includes(e.kind) &&
+        typeof e.done === 'boolean' &&
+        (e.task === '' || ts.has(e.task)),
+      '重要日程または関連案件を確認してください。',
+    );
+  return o;
+}
+
+function parseLedger(text, day = today()) {
+  let input;
+  try {
+    input = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    throw Error('JSONファイルの形式が正しくありません。');
+  }
+  // モックの形式1には所属・表示名と在籍状態がない。
+  if (input?.v === 1 && Array.isArray(input.team)) {
+    input = {
+      ...input,
+      v: 2,
+      profile: { office: '', label: '' },
+      team: input.team.map((u) => ({ ...u, avatar: -1, archived: false })),
+    };
+  }
+  const clean = validated(input);
+  // 読み込み元の拡張項目を実データにコピーしない。
+  const pick = (obj, keys) => Object.fromEntries(keys.split(' ').map((k) => [k, obj[k]]));
+  const data = {
+    v: 2,
+    day,
+    profile: pick(clean.profile, 'office label'),
+    team: clean.team.map((u) => pick(u, 'id name cap archived avatar')),
+    events: clean.events.map((e) => pick(e, 'id title date kind task done')),
+    tasks: clean.tasks.map((t) => ({
+      ...pick(t, 'id title owner w state due check kind note asked other closed'),
+      history: t.history.map((h) => pick(h, 'date text memo')),
+    })),
+  };
+  return validated(data);
+}
+
+const DAY = '2026-06-16';
+function seed() {
+  const team = ['佐藤 美咲', '鈴木 健太', '田中 葵', '伊藤 直樹', '小林 由佳'].map((name, i) => ({
+    id: 'u' + i,
+    name,
+    cap: 10,
+  }));
+  const tasks = [],
+    events = [];
+  let i = 0;
+  function t(title, who, w, state, due, check, kind, note, at, other = '', memo = '') {
+    const user = team[who],
+      asked = add(DAY, at),
+      history = [{ date: asked, text: user.name + 'さんに依頼', memo: '' }];
+    if (state === 'me')
+      history.push({
+        date: add(DAY, -1),
+        text: '自分の確認待ちに変更',
+        memo: memo || '担当者から案を受領。内容を確認する。',
+      });
+    if (state === 'wait')
+      history.push({
+        date: add(DAY, -3),
+        text: other + 'の回答待ちに変更',
+        memo: memo || '回答を依頼。届き次第、内容を取りまとめる。',
+      });
+    if (state === 'work' && memo) history.push({ date: add(DAY, -2), text: '進捗を確認', memo });
+    if (state === 'done') history.push({ date: add(DAY, -1), text: '確認して完了', memo: '提出済み。' });
+    tasks.push({
+      id: 't' + ++i,
+      title,
+      owner: user.id,
+      w,
+      state,
+      due: due === null ? '' : add(DAY, due),
+      check: check === null ? '' : add(DAY, check),
+      kind,
+      note,
+      asked,
+      other,
+      history,
+      closed: state === 'done' ? add(DAY, -1) : '',
+    });
+  }
+  t(
+    '補正予算の要求書を確認',
+    0,
+    3,
+    'me',
+    -1,
+    null,
+    '予算',
+    '財政課からの照会。積算の根拠と前年度との差額を確認して返す。',
+    -8,
+    '',
+    '積算表を差し替え済み。課長の確認後、財政課へ回答する。',
+  );
+  t(
+    '6月議会の答弁案を決裁',
+    1,
+    3,
+    'me',
+    0,
+    null,
+    '議会対応',
+    '定住促進策に関する一般質問。部長説明前に実績値と表現をそろえる。',
+    -7,
+    '',
+    '企画係から答弁案を受領。数値は最新の集計に更新済み。',
+  );
+  t(
+    '県の実態調査への回答を取りまとめ',
+    2,
+    2,
+    'work',
+    1,
+    0,
+    '照会',
+    '未提出の部署がないか田中さんと確認する。',
+    -5,
+    '',
+    '8課中6課から提出あり。残り2課は確認中。',
+  );
+  t(
+    '公共施設再編案の意見照会',
+    3,
+    2,
+    'wait',
+    2,
+    0,
+    '他課調整',
+    '学校施設の扱いについて回答予定を確認する。',
+    -6,
+    '教育総務課',
+    '施設一覧と変更案を送付。回答者は施設担当。',
+  );
+  t(
+    '総合計画の庁内説明資料を確認',
+    4,
+    2,
+    'me',
+    3,
+    null,
+    '庁内説明',
+    '重点施策のスライドに説明を追加。部長説明前の最終チェック。',
+    -4,
+  );
+  t(
+    '市民説明会の開催準備',
+    0,
+    2,
+    'work',
+    4,
+    0,
+    '定例業務',
+    '会場レイアウトと当日の役割分担を確認する。',
+    -7,
+    '',
+    '会場確保済み。受付と質疑の担当者を調整中。',
+  );
+  t(
+    '移住促進事業の実績報告',
+    0,
+    3,
+    'work',
+    6,
+    3,
+    '定例業務',
+    '相談件数と移住世帯数を前年度と比較する。',
+    -3,
+  );
+  t(
+    '広域連携会議の論点整理',
+    0,
+    3,
+    'work',
+    9,
+    3,
+    '他課調整',
+    '各市の提案を比較し、判断が必要な論点を整理する。',
+    -2,
+  );
+  t('庁内広報の原稿確認', 0, 1, 'work', 6, 2, '一般', '用語と表記を点検する。', -1);
+  t('行政評価の指標見直し', 1, 3, 'work', 8, 3, '定例業務', '各課の修正案と目標値の整合性を確認する。', -2);
+  t(
+    '庁舎案内に関するご意見への対応',
+    1,
+    2,
+    'wait',
+    6,
+    1,
+    '苦情対応',
+    '案内表示の改善可否を確認する。個人情報は記載しない。',
+    -5,
+    '管財課',
+  );
+  t('連絡会の出席者を集約', 1, 1, 'work', 2, 1, '照会', '各係の出席者を確認する。', -1);
+  t('地域交通計画の素案作成', 2, 3, 'work', 10, 5, '他課調整', '意見交換会の結果を反映する。', -3);
+  t('新規事業の予算見積もり', 2, 2, 'work', 8, 3, '予算', '委託料の概算を事業者に確認。', -1);
+  t('市民アンケートの集計と分析', 3, 3, 'work', 10, 6, '定例業務', '回答傾向を地域別に集計する。', -3);
+  t('庁議資料の様式を更新', 4, 1, 'work', 3, 1, '一般', '次回の日付と出席者を反映する。', -1);
+  t('政策会議の議事概要を共有', 3, 1, 'done', -1, null, '定例業務', '関係課への送付まで。', -6);
+  t('議会資料の部数を報告', 4, 1, 'done', -1, null, '議会対応', '議会事務局に必要部数を回答する。', -5);
+  function e(n, kind, title, task = '', done = false) {
+    events.push({ id: 'e' + events.length, title, kind, date: add(DAY, n), task, done });
+  }
+  e(0, '決裁', '一般質問の答弁案', 't2');
+  e(1, '幹部説明', '総合計画の部長説明', 't5');
+  e(2, '他課調整', '公共施設再編案の回答期限', 't4');
+  e(3, '議会', '一般質問・本会議', 't2');
+  e(4, 'その他', '市民説明会', 't6');
+  e(6, '決裁', '実績報告書の最終決裁', 't7');
+  e(9, 'その他', '広域連携会議', 't8');
+  e(15, '幹部説明', '月初の政策会議');
+  e(-1, '議会', '資料の必要部数報告', 't18', true);
+  return {
+    v: 2,
+    day: DAY,
+    team: team.map((u, i) => ({ ...u, avatar: i, archived: false })),
+    tasks,
+    events,
+    profile: { office: '企画政策課', label: '高橋 課長' },
+  };
+}
+
+// 1管理職・1台帳。異なる設置先のデータを同じキーに集めない。
+const ledgerKey = location.pathname.replace(/\/index\.html$/i, '/');
+const storageName = 'warifuricho-ledger';
+let connection,
+  revision = null,
+  busy = false,
+  loaded = false,
+  stale = false;
+let backupDue = false;
+const conflictText = '別のタブで更新されました。入力内容を控えた後、画面を再読み込みしてください。';
+
+function connectStorage() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(storageName, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('ledgers');
+    req.onsuccess = () => {
+      const store = req.result;
+      store.onversionchange = () => {
+        store.close();
+        stale = true;
+        statusNotice();
+      };
+      resolve(store);
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(Error('他のタブを閉じて再度開いてください。'));
+  });
+}
+
+function getRecord(conn, key) {
+  return new Promise((resolve, reject) => {
+    const tx = conn.transaction('ledgers', 'readonly');
+    const req = tx.objectStore('ledgers').get(key);
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = () => reject(tx.error || Error('読み込みに失敗しました。'));
+  });
+}
+
+// 同じトランザクション内で世代を照合。古いタブから最新の台帳を上書きしない。
+function saveRecord(conn, key, data, expected) {
+  return new Promise((resolve, reject) => {
+    const tx = conn.transaction('ledgers', 'readwrite');
+    const store = tx.objectStore('ledgers');
+    const req = store.get(key);
+    const next = uniq();
+    let failure;
+    tx.onabort = () => reject(failure || tx.error || Error('保存処理が中断されました。'));
+    tx.oncomplete = () => resolve(next);
+    req.onsuccess = () => {
+      if ((req.result?.revision ?? null) !== expected) {
+        failure = new Error(conflictText);
+        failure.name = 'StaleWrite';
+        tx.abort();
+        return;
+      }
+      try {
+        store.put({ revision: next, data }, key);
+      } catch (e) {
+        failure = e;
+        tx.abort();
+      }
+    };
+  });
+}
+
+function statusNotice() {
+  const node = $('notice');
+  node.hidden = !demo && !stale && !backupDue;
+  if (node.hidden) {
+    node.innerHTML = '';
+    return;
+  }
+  let content;
+  if (demo)
+    content =
+      'サンプルを操作中です。変更は保存されません。' + btn('endDemo', '自分の台帳に戻る', 'btn outline sm');
+  else if (stale)
+    content =
+      '別のタブで台帳が更新されています。' + btn('reload', '再読み込み', 'btn outline sm', 'refresh');
+  else
+    content =
+      '7日以上バックアップを作成していません。' + btn('export', 'JSONで保存', 'btn outline sm', 'download');
+  node.innerHTML = '<div class="shell flex wrap">' + content + '</div>';
+}
+
+function saveError(e) {
+  if (e.name === 'StaleWrite') {
+    stale = true;
+    statusNotice();
+  }
+  const note =
+    e.name === 'QuotaExceededError'
+      ? '保存容量が不足しています。バックアップを取得して空き容量を確認してください。'
+      : e.name === 'Error' || e.name === 'StaleWrite'
+        ? e.message
+        : 'ブラウザで保存できません。サイトの保存設定と空き容量を確認してください。';
+  const msg = '保存されませんでした。' + note;
+  if (modal.open) error(msg);
+  else
+    dialog(
+      '変更を保存できませんでした',
+      '<p class="break">' + esc(note) + '</p>',
+      btn('close', '閉じる', 'btn outline'),
+    );
+}
+
+// 保存完了までは次の操作を受けず、失敗時には表示中のフォームと元の台帳を保つ。
+async function commit(cb, message, after = null, viewId = '', undo = false) {
+  if (busy || !loaded) return;
+  if (!demo && stale) return saveError(new Error(conflictText));
+  const old = db;
+  busy = true;
+  document.body.setAttribute('aria-busy', 'true');
+  document.body.classList.add('saving');
+  try {
+    // 編集対象は常にコピーから ID で取り直す。失敗時もフォームの元データを変更しない。
+    db = structuredClone(old);
+    cb();
+    if (!demo) db.day = today();
+    validated(db);
+    if (new Blob([JSON.stringify(db)]).size > LIMIT)
+      throw Error('台帳が24MBを超えます。現在の台帳をバックアップしてください。');
+    if (!demo) revision = await saveRecord(connection, ledgerKey, db, revision);
+  } catch (e) {
+    db = old;
+    saveError(e);
+    return;
+  } finally {
+    busy = false;
+    document.body.removeAttribute('aria-busy');
+    document.body.classList.remove('saving');
+  }
+  undoData = undo ? null : old;
+  closeDialog();
+  if (after) after();
+  if (page === 'home' && tab === 'none' && !assigned('').length) tab = 'all';
+  draw();
+  flash(message, !undo, viewId);
+}
+
+function refreshDate() {
+  if (!loaded || busy || demo || modal.open) return;
+  const day = today();
+  if (day === db.day) return;
+  db.day = day;
+  draw();
+}
+
+async function openLedger() {
+  if (busy) return;
+  busy = true;
+  try {
+    connection = await connectStorage();
+    const record = await getRecord(connection, ledgerKey);
+    let changed;
+    if (record !== undefined) {
+      if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
+      db = validated(record.data);
+      revision = record.revision;
+      changed = db.day;
+      db.day = today();
+      validated(db);
+    } else db = emptyLedger();
+    try {
+      const previous = localStorage.getItem('warifuricho:backup:' + ledgerKey);
+      const started = localStorage.getItem('warifuricho:start:' + ledgerKey);
+      if (!started) localStorage.setItem('warifuricho:start:' + ledgerKey, db.day);
+      const since = previous || started || changed;
+      backupDue = !!record && validDate(since) && days(db.day, since) >= 7;
+    } catch {
+      /* リマインダーが利用不可でも台帳の保存には影響しない */
+    }
+  } catch (e) {
+    connection?.close();
+    $('main').innerHTML = `<section class="panel pad stack"><h1>台帳を開けませんでした</h1>
+    <p>データの上書きを防ぐため、操作を停止しました。ブラウザの保存設定、空き容量、端末の日付を確認してください。</p>
+    <p class="sub">解消しない場合は新しいブラウザプロファイルで開き、設定からバックアップを復元してください。元のプロファイルは消去しないでください。</p>
+    <div>${btn('reload', '再読み込み', 'btn primary', 'refresh')}</div></section>`;
+    return;
+  } finally {
+    busy = false;
+  }
+  loaded = true;
+  resetView();
+  draw();
+  window.addEventListener('focus', refreshDate);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshDate();
+  });
+  window.setInterval(refreshDate, 60000);
+}
+window.addEventListener('beforeunload', (e) => {
+  if ((busy && loaded) || (modal.open && modal.dataset.dirty === 'yes')) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+const navs = [
+  ['home', 'ホーム', 'home'],
+  ['list', '案件一覧', 'list'],
+  ['load', '担当別の負荷', 'users'],
+  ['schedule', '重要日程', 'calendar'],
+];
+const initFilters = () => ({ query: '', owner: '', state: '', time: '', set: 'open' });
+let page = 'home',
+  tab = 'all',
+  sortBy = 'priority',
+  filter = initFilters(),
+  mode = 'list',
+  staff = '',
+  evSet = 'open',
+  evKind = '';
+const cmd = (a, id = '') => `data-do="${a}" data-id="${esc(id)}"`;
+const btn = (a, label, cls = 'btn tonal', ic = '', id = '', extra = '') =>
+  `<button type="button" class="${cls}" ${cmd(a, id)} ${extra}>${ic ? icon(ic, cls.includes('sm') ? 18 : 20) : ''}${esc(label)}</button>`;
+const ib = (a, label, ic, id = '') =>
+  `<button type="button" class="ib" ${cmd(a, id)} aria-label="${label}" title="${label}">${icon(ic, 22)}</button>`;
+const optSel = (id, arr, cur, aria = '', attrs = '') =>
+  `<span class="selectwrap"><select id="${id}" ${aria ? 'aria-label="' + esc(aria) + '"' : ''} ${attrs}>${opt(arr, cur)}</select>${icon('down', 17)}</span>`;
+const seg = (action, labels, cur) =>
+  `<div class="seg">${labels.map(([id, l, ic]) => btn(action, l, id == cur ? 'on' : '', ic, id, 'aria-pressed="' + (cur == id) + '"')).join('')}</div>`;
+const chips = (action, labels, cur) =>
+  `<div class="chips">${labels.map(([id, l]) => btn(action, l, 'pillbtn ' + (id === cur ? 'on' : ''), id === cur ? 'check' : '', id, 'aria-pressed="' + (cur === id) + '"')).join('')}</div>`;
+const empty = (title, note = '', ic = 'verify') =>
+  `<div class="empty">${icon(ic, 35)}<strong>${esc(title)}</strong>${note ? '<span>' + esc(note) + '</span>' : ''}</div>`;
+const tag = (label, cls = '') => `<span class="tag ${cls}">${esc(label)}</span>`;
+const etag = (k) =>
+  tag(k, { 決裁: '', 幹部説明: 'purple', 議会: 'red', 他課調整: 'green', その他: 'gray' }[k]);
+const stateTag = (t) =>
+  tag(roles[t.state], { work: 'green', me: '', wait: 'purple', none: 'yellow', done: 'gray' }[t.state]);
+const loadTag = (n, c) => tag(rankname(n, c), 'level ' + rank(n, c));
+const who = (id) => `<span class="load-name">${av(id)}<span class="cut">${esc(nameOf(id))}</span></span>`;
+function when(t) {
+  const due = t.due,
+    n = due ? days(due) : null;
+  if (t.state === 'done') return `<span class="when">${md(t.closed)} 完了</span>`;
+  if (n === null) return '<span class="when">期限未定</span>';
+  return `<span class="when ${n < 0 ? 'late' : n === 0 ? 'today' : ''}" title="最終期限　${fullDate(due)}">${n <= 0 ? `<strong>${n < 0 ? -n + '日超過' : '本日期限'}</strong><span class="sdate">${shortDate(due)}</span>` : shortDate(due) + 'まで'}</span>`;
+}
+function sec(title, ic, after = '') {
+  return `<div class="panelhead"><h2 class="section-title">${icon(ic, 23)}${title}</h2>${after}</div>`;
+}
+function render() {
+  statusNotice();
+  const { office, label } = db.profile;
+  $('top').innerHTML =
+    `<button class="brand" ${cmd('nav', 'home')} aria-label="わりふり帳 ホーム">${logo}わりふり帳</button>
+      <nav class="nav" aria-label="メインメニュー">${navs.map(([k, l, ic]) => btn('nav', l, page === k ? 'current' : '', ic, k, page === k ? 'aria-current="page"' : '')).join('')}</nav>
+      <div class="utility flex">${ib('help', '使い方', 'help')}${ib('settings', '設定・データ管理', 'settings')}<button class="profile" ${cmd('profile')} title="所属と表示名を設定">${demo ? face(5) : portrait({ id: 'manager', name: label || '管', avatar: -1 })}<span class="profileLabel"><small class="cut">${esc(office || '所属を設定')}</small><strong class="cut">${esc(label || '管理職')}</strong></span></button></div>`;
+  const heading = page === 'home' ? '今日の状況' : navs.find((n) => n[0] === page)[1];
+  $('main').innerHTML =
+    `<div class="headline"><div class="new-title"><h1>${heading}</h1>${demo ? `<button class="datebtn" ${cmd('day')} title="デモの基準日を変更">${fullDate(db.day)}${icon('down', 17)}<span class="demo">サンプル</span></button>` : `<span class="todayDate">${fullDate(db.day)}</span>`}</div>
+      <div class="controls">${page === 'list' ? '' : `<button class="searchbtn" title="案件を検索（/）" ${cmd('search')}>${icon('search', 20)}<span>案件を検索</span><kbd>/</kbd></button>`}${btn('new', '依頼を登録', 'btn primary quick', 'plus', '', 'title="依頼を登録（N）"')}</div></div>
+      <div id="view"></div>`;
+  $('view').innerHTML = { home: homeView, list: caseView, load: loadView, schedule: eventView }[page]();
+  document.title = heading + ' ｜ わりふり帳';
+}
+function homeView() {
+  const all = active(),
+    now = all.filter(inHome);
+  const g = {
+    all: now,
+    me: now.filter((t) => t.state === 'me'),
+    ask: now.filter(ask),
+    late: now.filter(late),
+    none: now.filter((t) => !t.owner),
+    open: all,
+  };
+  if (!g[tab] || (tab === 'none' && !g.none.length)) tab = 'all';
+  const cards = [
+    ['me', '自分の確認待ち'],
+    ['ask', '今日の声かけ'],
+    ['late', '期限超過'],
+    ['open', '未完了の案件'],
+  ];
+  const tabs = [
+    ['all', 'すべて'],
+    ['me', '自分の確認'],
+    ['ask', '声かけ'],
+    ['late', '期限超過'],
+  ];
+  if (g.none.length) tabs.push(['none', '未割当']);
+  const sort = `<div class="sort">${icon('sort', 18)}${optSel(
+    'sorting',
+    [
+      ['priority', '優先順'],
+      ['due', '期限順'],
+      ['asked', '依頼日順'],
+    ],
+    sortBy,
+    '対応の並び順',
+  )}</div>`;
+  const list = g[tab]
+    .slice()
+    .sort(
+      sortBy === 'priority' ? byPriority : sortBy === 'due' ? deadline : (a, b) => before(a.asked, b.asked),
+    );
+  return `<section class="metrics" aria-label="未完了案件の集計">${cards.map(([k, l]) => `<button class="metric ${k}" ${cmd('metric', k)} title="${l}を表示"><span><span class="label">${l}</span><span class="metric-value"><span class="num">${g[k].length}</span><small>件</small></span></span>${art(k)}</button>`).join('')}</section>
+      <div class="dash ${list.length === 6 ? 'balanced' : ''}"><section class="panel" id="actions">${sec('今日の対応', 'checklist', sort)}<div class="tabbar">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" ${cmd('tab', k)} aria-pressed="${tab === k}">${l}<span class="count num">${g[k].length}</span></button>`).join('')}</div>
+      <div class="actionlist">${list.map(actionRow).join('') || (tab === 'all' && !db.tasks.length ? firstSteps() : empty(tab === 'all' ? '今日の対応はありません' : '該当する案件はありません', tab !== 'all' ? '「すべて」で他の対応を確認できます。' : ''))}</div></section>
+      <aside class="right"><section class="panel">${sec('担当別の負荷', 'users', members().length ? btn('nav', '詳しく見る', 'text', '', 'load') : btn('startStaff', '職員を追加', 'text', 'plus'))}<div class="board-load">${sortedTeam().slice(0, 5).map(personline).join('') || '<p class="sub emptyNote">職員を追加すると、担当件数と負荷がここに表示されます。</p>'}<div class="load-foot">${icon('info', 16)}${members().length > 5 ? '負荷が高い順に5人 / 全' + members().length + '人' : '負荷の目安　軽 1点 ・ 中 2点 ・ 重 3点'}</div></div></section>
+      <section class="panel">${sec('直近の重要日程', 'calendar', openEvents().length ? btn('nav', 'すべて見る', 'text', '', 'schedule') : btn('addevent', '日程を追加', 'text', 'plus'))}<div class="soon">${
+        openEvents()
+          .slice(0, 3)
+          .map(
+            (e) =>
+              `<button class="dateitem" ${cmd('event', e.id)}><time class="${e.date < db.day ? 'late-text' : ''}">${shortDate(e.date)}${e.date < db.day ? ' 超過' : ''}</time>${etag(e.kind)}<span class="cut">${esc(e.title)}</span></button>`,
+          )
+          .join('') || '<p class="sub emptyNote">決裁・議会・幹部説明などの予定を登録できます。</p>'
+      }</div></section></aside></div>`;
+}
+function firstSteps() {
+  const hasTeam = members().length > 0;
+  return `<div class="welcome">
+   <div class="welcomeArt">${art(hasTeam ? 'open' : 'ask').replaceAll('paint', 'landing')}</div>
+   <h2>${hasTeam ? '最初の依頼を記録しましょう' : 'まずは担当する職員を追加しましょう'}</h2>
+   <p>${hasTeam ? '件名だけでも登録できます。期限を決めると、途中で確認する日を提案します。' : '職員の名前だけで始められます。職員のログインやメールアドレスは不要です。'}</p>
+   <div class="flex wrap center">${hasTeam ? btn('new', '依頼を登録', 'btn primary', 'plus') : btn('startStaff', '職員を追加', 'btn primary', 'plus')}
+   ${!demo ? btn('sample', 'サンプルで試す', 'btn outline') : ''}</div></div>`;
+}
+function actionRow(t) {
+  const me = t.state === 'me',
+    none = !t.owner;
+  const sub = me
+    ? '自分の確認待ち'
+    : t.state === 'wait'
+      ? t.other + 'の回答待ち'
+      : none
+        ? '担当者を決めてください'
+        : '進捗を確認';
+  return `<div class="actionrow"><button class="rowmain plain" ${cmd('detail', t.id)} title="${esc(t.title)}の詳細">${av(t.owner)}<span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="rowmeta"><span class="cut">${esc(nameOf(t.owner))}</span><i class="bar"></i><span class="cut">${esc(sub)}</span></span></span>${when(t)}</button>${btn(none ? 'move' : 'log', none ? '割り振る' : me ? '確認する' : '声かけ', 'act ' + (me ? '' : none ? 'none' : 'ask'), none ? 'users' : me ? 'verify' : 'chat', t.id)}</div>`;
+}
+function sortedTeam() {
+  const totals = new Map(members().map((u) => [u.id, 0]));
+  for (const t of active()) if (t.owner) totals.set(t.owner, totals.get(t.owner) + t.w);
+  return members().sort((a, b) => totals.get(b.id) / b.cap - totals.get(a.id) / a.cap);
+}
+const meter = (n, cap) =>
+  `<span class="bartrack" aria-hidden="true"><span style="--level:${Math.min(100, (n / cap) * 100)}%"></span></span>`;
+const points = (n, c) => `<span class="pt"><b class="num">${n}</b> / ${c}点</span>`;
+function personline(u) {
+  const n = score(u.id),
+    c = u.cap,
+    level = rank(n, c),
+    a = assigned(u.id);
+  return `<button class="personline ${level}" ${cmd('staff', u.id)} title="${esc(u.name)}　${rankname(n, c)}　作業中 ${a.filter((t) => t.state === 'work').length}件">${who(u.id)}${meter(n, c)}${points(n, c)}<span class="ncount">${a.length}件</span></button>`;
+}
+const teamOptions = () =>
+  (filter.set === 'done' ? db.team : members()).map((u) => [
+    u.id,
+    u.name + (u.archived ? '（候補外）' : ''),
+  ]);
+function caseView() {
+  return `<section class="panel pad stack" style="margin-bottom:19px"><div class="filters"><label class="searchbox">${icon('search')}<input type="search" id="query" placeholder="件名・担当者・回答待ちの相手・メモを検索" aria-label="案件を検索" maxlength="100" value="${esc(filter.query)}"></label>${optSel('fowner', [['', '担当者すべて'], ['none', '未割当'], ...teamOptions()], filter.owner, '担当者')}${optSel('fstate', [['', 'ボールの所在'], ...Object.entries(roles).filter(([k]) => k !== 'done')], filter.state, 'ボールの所在', filter.set === 'done' ? 'disabled' : '')}${optSel(
+    'ftime',
+    [
+      ['', '期限すべて'],
+      ['late', '期限超過'],
+      ['today', '本日期限'],
+      ['week', '今日から7日間'],
+      ['none', '期限未定'],
+    ],
+    filter.time,
+    '期限',
+    filter.set === 'done' ? 'disabled' : '',
+  )}${btn('clear', '条件クリア', 'text')}</div></section>
+      <div class="tools"><div class="flex wrap">${chips(
+        'set',
+        [
+          ['open', '未完了'],
+          ['done', '完了済み'],
+        ],
+        filter.set,
+      )}<strong id="resultCount" style="margin-left:5px" aria-live="polite"></strong></div>${
+        filter.set === 'done'
+          ? ''
+          : seg(
+              'mode',
+              [
+                ['list', '一覧', 'list'],
+                ['board', 'ボール別', 'board'],
+              ],
+              mode,
+            )
+      }</div>
+      <div id="records"></div>`;
+}
+function cases() {
+  const q = filter.query.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const finished = filter.set === 'done';
+  const list = db.tasks
+    .filter((t) => {
+      if ((t.state === 'done') !== finished) return false;
+      if (filter.owner && (t.owner || 'none') !== filter.owner) return false;
+      if (filter.state && t.state !== filter.state) return false;
+      if (
+        filter.time &&
+        !{
+          late: late(t),
+          today: t.due === db.day,
+          week: t.due && days(t.due) >= 0 && days(t.due) < 7,
+          none: !t.due,
+        }[filter.time]
+      )
+        return false;
+      return (
+        !q ||
+        [t.title, t.note, t.other, nameOf(t.owner), t.kind].some((s) =>
+          s.normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(q),
+        )
+      );
+    })
+    .sort(finished ? (a, b) => before(b.closed, a.closed) : deadline);
+  $('resultCount').textContent = list.length + '件';
+  if (!list.length) {
+    $('records').innerHTML =
+      '<div class="panel">' +
+      empty('条件に合う案件はありません', '検索語や絞り込み条件を変えてください。', 'search') +
+      '</div>';
+    return;
+  }
+  if (mode === 'board' && !finished) {
+    const lanes = ['work', 'me', 'wait'];
+    if (list.some((t) => !t.owner)) lanes.push('none');
+    $('records').innerHTML = `<div class="lanes" style="--n:${lanes.length}">${lanes
+      .map((k) => {
+        const ls = list.filter((t) => t.state === k);
+        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner)}${when(t)}</span>${t.check ? `<span class="mark">${esc(t.other)}　次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
+      })
+      .join('')}</div>`;
+    return;
+  }
+  $('records').innerHTML =
+    `<section class="panel datawrap"><div class="colrow legend"><span>案件名・重さ</span><span>担当者</span><span>ボールの所在</span><span class="checkpoint">次回確認</span><span>${finished ? '完了日' : '最終期限'}</span><span></span></div>${list.map((t) => `<button class="colrow" ${cmd('detail', t.id)}><span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="mark">${t.kind}　・　${weights[t.w]}（${t.w}点）</span></span>${who(t.owner)}<span class="grow">${stateTag(t)}${t.other ? '<span class="mark cut">' + esc(t.other) + '</span>' : ''}</span><span class="checkpoint ${ask(t) ? 'late-text' : ''}">${t.check ? shortDate(t.check) : '—'}</span>${when(t)}${icon('right', 18)}</button>`).join('')}</section>`;
+}
+
+const dueSoon = (t) => !!t.due && days(t.due) >= 0 && days(t.due) < 7;
+function loadView() {
+  if (!members().length)
+    return `<section class="panel pad">${empty('担当候補を登録しましょう', '職員名と負荷の目安を登録すると、ここから担当の内訳を確認できます。', 'users')}
+ <div class="flex wrap center">${btn('startStaff', '職員を追加', 'btn primary', 'plus')}${db.team.length ? btn('team', '候補に戻す', 'btn outline') : ''}</div>
+ ${assigned('').length ? '<div class="part"><h3>未割当</h3>' + assigned('').map(staffTask).join('') + '</div>' : ''}</section>`;
+  if (!person(staff) || person(staff).archived) staff = sortedTeam()[0].id;
+  const sel = person(staff),
+    ls = assigned(staff).sort(deadline),
+    un = assigned('');
+  return `<div class="tools"><p class="sub">未完了案件の重さを合計します。軽 1点、中 2点、重 3点。目安点は職員ごとに変更できます。</p><div class="flex wrap">${btn('team', '職員の管理', 'btn outline sm', 'settings')}${btn('startStaff', '職員を追加', 'btn tonal sm', 'plus')}</div></div>
+      <div class="stafflayout"><section class="panel" style="padding:10px">${sortedTeam()
+        .map((u) => {
+          const n = score(u.id),
+            c = u.cap,
+            a = assigned(u.id);
+          return `<button class="member ${rank(n, c)} ${staff === u.id ? 'on' : ''}" ${cmd('staff', u.id)} aria-pressed="${staff === u.id}"><span class="between"><span class="grow flex">${who(u.id)}${loadTag(n, c)}</span>${points(n, c)}</span>${meter(n, c)}<span class="between"><small>担当 ${a.length}件　作業中 ${a.filter((t) => t.state === 'work').length}件</small><small>今日から7日間の期限 ${a.filter(dueSoon).length}件</small></span></button>`;
+        })
+        .join(
+          '',
+        )}<div class="strip" style="margin:8px">目安の8割から「注意」、目安以上は「高め」です。回答や決裁を待つ案件も含めて、割り振りの参考にしてください。</div></section>
+      <div class="stack"><section class="panel pad"><div class="between wrap"><h2 class="flex">${av(staff)}${esc(sel.name)}<span class="sub">${ls.length}件</span></h2>${btn('newfor', 'この人に依頼', 'btn tonal sm', 'plus', staff)}</div>
+      <div class="chips" style="margin:16px 0 20px">${['work', 'me', 'wait'].map((k) => tag(roles[k] + ' ' + ls.filter((t) => t.state === k).length + '件', k === 'work' ? 'green' : k === 'me' ? '' : 'purple')).join('')}</div>${ls.map(staffTask).join('') || empty('担当案件はありません')}</section>${un.length ? `<section class="panel pad"><h3 style="margin-bottom:15px">未割当　${un.length}件</h3>${un.map(staffTask).join('')}</section>` : ''}</div></div>`;
+}
+function staffTask(t) {
+  return `<div class="stafftask"><button class="grow" ${cmd('detail', t.id)}><span class="rowtitle linkitem">${esc(t.title)}</span><span class="mark">${weights[t.w]}・${t.w}点　｜　${roles[t.state]}${t.other ? '（' + esc(t.other) + '）' : ''}</span></button>${when(t)}${btn('move', t.owner ? '担当変更' : '割り振る', 'btn outline sm', '', t.id)}</div>`;
+}
+function eventView() {
+  const done = evSet === 'done',
+    list = db.events
+      .filter((e) => e.done === done && (!evKind || e.kind === evKind))
+      .sort((a, b) => (done ? before(b.date, a.date) : before(a.date, b.date)));
+  const parts = done
+    ? [['確認済み', list]]
+    : [
+        ['期限超過', list.filter((e) => e.date < db.day)],
+        ['今日から7日間', list.filter((e) => days(e.date) >= 0 && days(e.date) < 7)],
+        ['その後の予定', list.filter((e) => days(e.date) >= 7)],
+      ];
+  return `<div class="tools"><div class="flex wrap">${seg(
+    'evset',
+    [
+      ['open', '未確認'],
+      ['done', '確認済み'],
+    ],
+    evSet,
+  )}${optSel('evkind', [['', 'すべての種別'], ...ekinds], evKind, '日程の種別')}</div>${btn('addevent', '日程を追加', 'btn outline', 'plus')}</div>
+      <div class="agenda">${
+        parts
+          .filter((p) => p[1].length)
+          .map(
+            ([
+              name,
+              ls,
+            ]) => `<section><div class="headingline"><h2 class="${name === '期限超過' ? 'late-text' : ''}">${name}</h2>${tag(ls.length + '件', 'gray')}</div>
+      <div class="panel">${ls
+        .map(
+          (
+            e,
+          ) => `<div class="stevent"><div class="edate ${!done && days(e.date) < 0 ? 'late-text' : ''}"><small>${e.date.slice(0, 4)}年</small><strong class="num">${md(e.date)}</strong><span>${days(e.date) === 0 ? '今日' : dow(e.date) + '曜日'}</span></div>
+      <div class="flex eventbody">${etag(e.kind)}<div class="grow"><button class="linkitem break" ${cmd('event', e.id)}>${esc(e.title)}</button>${e.task ? `<button class="text cut" ${cmd('detail', e.task)}>${icon('link', 16)} ${esc(task(e.task).title)}${task(e.task).state === 'done' ? '（完了）' : ''}</button>` : '<span class="mark">課全体の予定</span>'}</div></div>
+      <div class="controls">${ib('event', '日程を編集', 'edit', e.id)}${btn('eventdone', done ? '未確認に戻す' : '確認済みにする', 'btn tonal sm', done ? 'refresh' : 'check', e.id)}</div></div>`,
+        )
+        .join('')}</div></section>`,
+          )
+          .join('') ||
+        '<section class="panel">' +
+          empty('該当する日程はありません', '「日程を追加」から課全体の予定も作れます。', 'calendar') +
+          '</section>'
+      }</div>`;
+}
+function draw() {
+  if (filter.owner && filter.owner !== 'none' && !teamOptions().some(([id]) => id === filter.owner))
+    filter.owner = '';
+  render();
+  if (page === 'list') cases();
+}
+function go(k, reset = true) {
+  if (reset) {
+    filter = initFilters();
+    evSet = 'open';
+    evKind = '';
+    tab = 'all';
+    mode = 'list';
+    sortBy = 'priority';
+  }
+  page = k;
+  draw();
+  window.scrollTo(0, 0);
+}
+
+const modal = $('dialog');
+let toastTimer,
+  undoData = null,
+  backView = null,
+  submitFn = null,
+  returnFocus = null,
+  changeFn = null;
+function flash(message, undo = false, viewId = '') {
+  clearTimeout(toastTimer);
+  $('toast').hidden = false;
+  $('toast').innerHTML =
+    `<span class="break">${esc(message)}</span>${viewId ? btn('detail', '詳細を見る', '', '', viewId) : ''}${undo ? btn('undo', '元に戻す', '') : ib('untoast', '閉じる', 'close').replace('class="ib"', 'class=""')}`;
+  toastTimer = setTimeout(
+    () => {
+      $('toast').hidden = true;
+      undoData = null;
+    },
+    undo ? 9000 : 4500,
+  );
+}
+function closeDialog() {
+  backView = null;
+  submitFn = null;
+  changeFn = null;
+  if (modal.open) modal.close();
+  modal.innerHTML = '';
+  if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+}
+function error(message, id) {
+  $('error').textContent = message;
+  $('error').hidden = false;
+  if (id && $(id)) $(id).focus();
+}
+function dialog(title, body, foot = '', done = null, opts = {}) {
+  const already = modal.open;
+  modal.dataset.dirty = 'no';
+  if (!already) returnFocus = document.activeElement;
+  $('toast').hidden = true;
+  modal.className = opts.cls || '';
+  backView = opts.back || null;
+  submitFn = done;
+  changeFn = null;
+  modal.innerHTML = `<div class="dialoghd"><h2 id="modtitle">${esc(title)}</h2>${ib('close', '閉じる', 'close')}</div>${done ? '<form id="dialogform" class="dialogform" novalidate>' : ''}<div class="dialogbody">${body}</div>
+      <div class="formerror" role="alert" id="error" hidden></div>${foot ? '<div class="dialogfoot">' + foot + '</div>' : ''}${done ? '</form>' : ''}`;
+  if (!already) modal.showModal();
+  const f = (opts.focus && $(opts.focus)) || modal.querySelector('button');
+  f?.focus({ preventScroll: true });
+}
+const submit = (label) => `<button class="btn primary" type="submit">${esc(label)}</button>`;
+const cancel = (l = 'キャンセル') => btn('back', l, 'btn ghost');
+const field = (label, body, note = '', cls = '') =>
+  `<label class="field ${cls}"><span class="label">${label}${note ? '<small class="' + (note === '必須' ? 'req' : '') + '">' + note + '</small>' : ''}</span>${body}</label>`;
+const input = (id, value = '', hint = '', max = 100) =>
+  `<input type="text" id="${id}" value="${esc(value)}" placeholder="${esc(hint)}" autocomplete="off" maxlength="${max}">`;
+const date = (id, value = '', extra = '') =>
+  `<input type="date" id="${id}" min="1900-01-01" max="2199-12-31" value="${esc(value)}" ${extra}>`;
+const area = (id, value = '', hint = '', max = 1000) =>
+  `<textarea id="${id}" rows="2" placeholder="${esc(hint)}" maxlength="${max}">${esc(value)}</textarea>`;
+const val = (id) => $(id)?.value.trim() || '';
+const headline = (t) => `<div class="titlecard"><h3 class="break">${esc(t.title)}</h3>
+      <div class="flex wrap sub">${stateTag(t)}<span class="break">${t.owner ? esc(nameOf(t.owner)) : ''}${t.other ? ' ・ ' + esc(t.other) : ''}</span><span>期限　${shortDate(t.due)}</span></div></div>`;
+function detail(id) {
+  const t = task(id);
+  if (!t) return;
+  const done = t.state === 'done',
+    evs = db.events.filter((e) => e.task === id).sort((a, b) => before(a.date, b.date));
+  const mainBtn = done
+    ? btn('reopen', '再開する', 'btn primary', 'refresh', id)
+    : !t.owner
+      ? btn('move', '割り振る', 'btn primary', 'users', id)
+      : btn(
+          'log',
+          t.state === 'me' ? '確認結果を記録' : '進捗を記録',
+          'btn primary',
+          t.state === 'me' ? 'verify' : 'chat',
+          id,
+        );
+  const body = `<div class="chips">${stateTag(t)}${tag(t.kind, 'gray')}${tag(weights[t.w] + '・' + t.w + '点', t.w === 3 ? 'yellow' : 'gray')}</div><h2 class="bigtitle break">${esc(t.title)}</h2><dl class="facts">
+ <dt>担当者</dt><dd class="between">${who(t.owner)}${!done && t.owner ? btn('move', '担当変更', 'text', 'swap', id) : ''}</dd>
+ <dt>依頼日</dt><dd>${fullDate(t.asked)}</dd>
+ <dt>最終期限</dt><dd class="flex wrap">${fullDate(t.due)} ${!done && t.due && days(t.due) <= 0 ? tag(days(t.due) === 0 ? '本日期限' : -days(t.due) + '日超過', 'red') : ''}</dd>
+ ${t.other ? `<dt>回答待ちの相手</dt><dd>${esc(t.other)}</dd>` : ''}
+ ${t.check ? `<dt>次回確認日</dt><dd>${fullDate(t.check)} ${ask(t) ? tag('声かけ対象', 'green') : ''}</dd>` : ''}
+ ${done ? `<dt>完了日</dt><dd>${fullDate(t.closed)}</dd>` : ''}
+ </dl><div class="part"><h3>依頼メモ</h3>${t.note ? '<p class="note">' + esc(t.note) + '</p>' : '<p class="sub">メモなし</p>'}</div>
+ <div class="part"><div class="between"><h3>関連する重要日程</h3>${btn('addevent', '日程を追加', 'text', 'plus', id)}</div>${evs.map((e) => `<button class="lineevt" ${cmd('event', e.id)}>${e.done ? tag('確認済み', 'gray') : etag(e.kind)}<span class="grow cut">${esc(e.title)}</span><span class="sub">${shortDate(e.date)}</span>${icon('right', 17)}</button>`).join('') || '<p class="sub">日程は登録されていません。</p>'}</div>
+ <div class="part"><h3>対応履歴</h3>
+      <div class="history">${[...t.history]
+        .reverse()
+        .map(
+          (h) =>
+            `<div class="record"><small>${fullDate(h.date)}</small><div class="break">${esc(h.text)}</div>${h.memo ? '<p class="note">' + esc(h.memo) + '</p>' : ''}</div>`,
+        )
+        .join('')}</div></div>`;
+  dialog(
+    '案件詳細',
+    body,
+    (t.state === 'none' ? btn('discardTask', '削除', 'text danger', 'trash', id) : '') +
+      (done ? btn('close', '閉じる', 'btn ghost') : btn('edit', '編集', 'btn outline', 'edit', id)) +
+      mainBtn,
+    null,
+    { cls: 'sheet' },
+  );
+  modal.dataset.task = id;
+}
+function forecast(oldId, id, oldW, w) {
+  const rows = [...new Set([oldId, id].filter(Boolean))];
+  if (!rows.length) return '後で担当者を決められます。未割当の間はホームに表示します。';
+  return rows
+    .map((k) => {
+      const who = person(k),
+        n = score(k),
+        future = n + (id === k ? w : 0) - (oldId === k ? oldW : 0);
+      return `<div class="between"><span class="cut">${esc(who.name)}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
+    })
+    .join('');
+}
+function dateBar(which, cur, follow = false) {
+  return `<div class="datepicks">${date(which, cur, 'aria-label="' + (follow ? '次回確認日' : '最終期限') + '"')}${(follow
+    ? [
+        [1, '明日'],
+        [3, '3日後'],
+        [7, '1週間後'],
+      ]
+    : [
+        [0, '今日'],
+        [1, '明日'],
+        [7, '1週間後'],
+      ]
+  )
+    .map(([n, l]) => btn('chooseDate', l, 'pillbtn', '', which + ':' + n))
+    .join('')}${follow ? '' : btn('chooseDate', '未定', 'pillbtn', '', 'due:x')}</div>`;
+}
+function setupCheck(cur, asLog = false) {
+  return `<div id="checkArea" class="group"><div class="label">次回確認日 <small id="autoCheck"></small></div>${asLog ? dateBar('check', cur, true) : date('check', cur, 'aria-label="次回確認日"')}<div class="datehints" id="hint"></div></div>`;
+}
+function editTask(id = '', prefill = '', adding = false) {
+  const t = task(id),
+    isEdit = !!t;
+  if (t?.state === 'done') return;
+  let owner = t ? t.owner : prefill,
+    w = t?.w || 2,
+    manual = !!t?.check;
+  const candidate = newMember();
+  const surname = (u) => u.name.split(/[\s　]/)[0];
+  const shortName = (u) =>
+    db.team.some((v) => v.id !== u.id && surname(v) === surname(u)) ? u.name : surname(u);
+  const ownerOpts = () => [
+    ['', '未割当'],
+    ...members().map((u) => [u.id, u.name + '　' + score(u.id) + ' / ' + u.cap + '点']),
+  ];
+  const body = `<div class="formgrid">${field('件名', input('title', t?.title, '例　議会答弁の素案を作成'), '必須')}
+ <div class="group"><div class="label">担当者${db.team.length < 500 ? btn('inlineMember', '職員を追加', 'text', 'plus') : '<small>現在の負荷</small>'}</div><div id="pickers"></div>
+ <div id="inlineField" hidden>${field('新しい職員の表示名', input('inlineName', '', '例　田中 葵', 24), '案件と一緒に登録')}</div><div class="forecast strip" id="forecast"></div></div>
+ <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
+ <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}</div>
+ <details ${isEdit ? 'open' : ''} id="more"><summary>依頼日・種別・ボールの所在・メモ</summary><div class="formgrid">
+ <div class="fields">${field('依頼日', date('asked', t?.asked || db.day))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
+ <div class="fields">${field(
+   'ボールの所在',
+   optSel(
+     'state',
+     [
+       ['work', roles.work],
+       ['me', roles.me],
+       ['wait', roles.wait],
+     ],
+     t?.state || 'work',
+   ),
+ )}<div id="otherArea">${field('回答を待つ相手先', input('other', t?.other, '例　財政課', 60), '必須')}</div></div>
+ ${field('依頼メモ', area('note', t?.note, '確認したいポイントなど'))}</div></details></div>`;
+  function refresh() {
+    if (members().length <= 6) {
+      $('pickers').innerHTML = `<div class="pick">${members()
+        .map(
+          (u) =>
+            `<button type="button" class="${owner === u.id ? 'on' : ''}" ${cmd('pickowner', u.id)} aria-pressed="${owner === u.id}" title="${esc(u.name)}　${score(u.id)} / ${u.cap}点">${av(u.id)}${esc(shortName(u))}<small>${score(u.id)}点</small></button>`,
+        )
+        .join(
+          '',
+        )}<button type="button" class="${!owner ? 'on' : ''}" ${cmd('pickowner')} aria-pressed="${!owner}">${icon('user', 18)}未割当</button></div>`;
+    } else $('pickers').innerHTML = optSel('pickperson', ownerOpts(), owner, '担当者');
+    $('weightpick').innerHTML = seg(
+      'weight',
+      [
+        [1, '軽 1'],
+        [2, '中 2'],
+        [3, '重 3'],
+      ],
+      w,
+    );
+    $('pickers').hidden = adding;
+    $('inlineField').hidden = !adding;
+    const inlineButton = modal.querySelector('[data-do="inlineMember"]');
+    if (inlineButton)
+      inlineButton.innerHTML = adding ? '登録済みの職員から選ぶ' : icon('plus', 18) + '職員を追加';
+    $('state').disabled = !owner && !adding;
+    if (!owner && !adding) {
+      $('state').innerHTML = opt([['none', '未割当']], 'none');
+    } else if (val('state') === 'none')
+      $('state').innerHTML = opt(
+        [
+          ['work', roles.work],
+          ['me', roles.me],
+          ['wait', roles.wait],
+        ],
+        'work',
+      );
+    $('otherArea').hidden = val('state') !== 'wait';
+    $('forecast').innerHTML = adding
+      ? '新しい職員の負荷は ' + w + ' / 10点になります。'
+      : forecast(t?.owner, owner, t?.w || 0, w);
+    refreshCheck(manual);
+  }
+  function save() {
+    if ($('due').validity.badInput)
+      return error('最終期限の日付が入力途中です。日付を完成するか、未定を選んでください。', 'due');
+    let ownerAtSave = owner;
+    if (adding) {
+      candidate.name = val('inlineName');
+      const issue = staffProblem([...db.team, candidate]);
+      if (issue) return error(issue[0], 'inlineName');
+      ownerAtSave = candidate.id;
+    }
+    const assignee = adding ? candidate.name : nameOf(ownerAtSave);
+    const state = ownerAtSave ? val('state') : 'none',
+      now = {
+        id: t?.id || uniq(),
+        owner: ownerAtSave,
+        w,
+        title: val('title'),
+        state,
+        asked: val('asked'),
+        due: val('due'),
+        check: needs(state) ? val('check') : '',
+        other: state === 'wait' ? val('other') : '',
+        kind: val('kind'),
+        note: val('note'),
+        closed: '',
+        history: t ? t.history.slice() : [],
+      };
+    const err = problem(now, db.day);
+    if (err) {
+      if (!now.asked || now.asked > db.day || (state === 'wait' && !now.other)) $('more').open = true;
+      return error(
+        err,
+        !now.title
+          ? 'title'
+          : !now.asked || now.asked > db.day
+            ? 'asked'
+            : state === 'wait' && !now.other
+              ? 'other'
+              : err.includes('次回')
+                ? 'check'
+                : 'due',
+      );
+    }
+    const changes = [];
+    if (!t) changes.push(ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録');
+    if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
+    if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
+    if (t && now.due !== t.due) changes.push('最終期限　' + md(t.due) + ' → ' + md(now.due));
+    if (t && now.asked !== t.asked) changes.push('依頼日を' + md(now.asked) + 'に変更');
+    if (t && t.title !== now.title) changes.push('件名を「' + now.title + '」に変更');
+    if (t && (t.note !== now.note || t.kind !== now.kind)) changes.push('依頼内容を編集');
+    if ((!t && state !== 'work' && ownerAtSave) || (t && (t.state !== state || t.other !== now.other)))
+      changes.push((now.other ? now.other + 'の' : '') + roles[state] + 'に変更');
+    if (now.check && t?.check !== now.check) changes.push('次回確認　' + shortDate(now.check));
+    if (!changes.length) return closeDialog();
+    now.history.push({ date: db.day, text: changes.join('　／　'), memo: '' });
+    commit(
+      () => {
+        if (adding) db.team.push(candidate);
+        if (t) Object.assign(task(id), now);
+        else db.tasks.unshift(now);
+      },
+      t
+        ? '案件を更新しました'
+        : ownerAtSave
+          ? assignee + 'さんへの依頼を登録しました' + (now.check ? '　次回 ' + md(now.check) : '')
+          : '未割当で登録しました',
+      () => {
+        if (!t) {
+          if (!ownerAtSave) {
+            page = 'home';
+            tab = 'all';
+          } else if (page === 'load') staff = ownerAtSave;
+          else if (page === 'list') filter = initFilters();
+          else if (page === 'home') tab = 'all';
+        }
+      },
+      now.id,
+    );
+  }
+  dialog(
+    isEdit ? '依頼を編集' : '依頼を登録',
+    body,
+    cancel() + submit(isEdit ? '変更を保存' : '登録する'),
+    save,
+    { focus: adding ? 'inlineName' : 'title', back: t ? () => detail(id) : null },
+  );
+  changeFn = (key, x) => {
+    if (key === 'inlineMember') {
+      adding = !adding;
+      refresh();
+      if (adding) $('inlineName').focus();
+      return;
+    }
+    if (key === 'pickowner' || key === 'pickperson') owner = x;
+    if (key === 'weight') w = +x;
+    if (key === 'check') manual = true;
+    if (key === 'auto') manual = false;
+    if (['pickowner', 'pickperson', 'weight', 'state'].includes(key)) {
+      refresh();
+      if (['pickowner', 'weight'].includes(key))
+        modal.querySelector('[data-do="' + key + '"][data-id="' + x + '"]')?.focus({ preventScroll: true });
+    }
+    if (['due', 'check', 'auto'].includes(key)) refreshCheck(manual);
+  };
+  refresh();
+}
+function refreshCheck(manual, asLog = false, due = val('due'), state = val('state')) {
+  $('checkArea').hidden = !needs(state);
+  if (!manual) $('check').value = suggest(due, asLog);
+  $('autoCheck').textContent = manual ? '手動指定' : '自動提案';
+  $('hint').innerHTML = manual
+    ? btn('auto', '自動提案に戻す', '')
+    : due && due <= db.day
+      ? '期限を迎えているため、本日も表示します。'
+      : asLog
+        ? '翌平日を目安にしています。'
+        : due
+          ? '期限までの中間日が目安です。'
+          : '期限未定のため翌平日を提案。';
+}
+
+function moveTask(id, isDetail = false) {
+  const t = task(id);
+  const choices = sortedTeam()
+    .reverse()
+    .filter((u) => u.id !== t.owner)
+    .map((u) => [u.id, u.name + '　' + score(u.id) + ' / ' + u.cap + '点']);
+  if (!choices.length) return editTask(id, '', db.team.length < 500);
+  const body =
+    headline(t) +
+    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due))}</div>`;
+  dialog(
+    t.owner ? '担当を変更' : '担当を割り振る',
+    body,
+    cancel() + submit(t.owner ? '変更する' : '割り振る'),
+    () => {
+      const dest = val('dest');
+      if (!person(dest)) return error('新しい担当者を選んでください。', 'dest');
+      const now = { ...t, owner: dest };
+      if (!t.owner) {
+        now.state = 'work';
+        now.check = val('check');
+      }
+      const err = problem(now, db.day);
+      if (err) return error(err, 'check');
+      const text =
+        '担当変更　' +
+        nameOf(t.owner) +
+        ' → ' +
+        nameOf(dest) +
+        (t.owner ? '' : '　次回確認 ' + shortDate(now.check));
+      commit(
+        () => {
+          Object.assign(task(id), now, { history: [...t.history, { date: db.day, text, memo: '' }] });
+        },
+        nameOf(dest) + 'さんに割り振りました',
+      );
+    },
+    { back: isDetail ? () => detail(id) : null, focus: 'dest' },
+  );
+  let manual = false;
+  changeFn = (k, x) => {
+    if (k === 'dest')
+      $('forecast').innerHTML = x
+        ? forecast(t.owner, x, t.w, t.w)
+        : '担当者を選ぶと変更前後の負荷を表示します。';
+    if (k === 'check' || k === 'auto') {
+      manual = k === 'check';
+      refreshCheck(manual, false, t.due, 'work');
+    }
+  };
+  if (!t.owner) refreshCheck(false, false, t.due, 'work');
+}
+function logTask(id, isDetail = false) {
+  const t = task(id),
+    me = t.state === 'me',
+    ext = t.state === 'wait';
+  let s = me ? 'done' : t.state,
+    manual = false;
+  const choices = [
+    ['work', me ? '担当者に戻す' : '担当者が作業', 'user'],
+    ['me', me ? '確認を続ける' : '自分が確認', 'list'],
+    ['wait', '回答待ち', 'chat'],
+    ['done', '完了にする', 'verify'],
+  ];
+  const body =
+    headline(t) +
+    `<div class="formgrid">${t.note ? '<p class="sub break">' + esc(t.note) + '</p>' : ''}<div class="group"><div class="label">次に動く人・状態</div>
+      <div id="states" class="choice"></div></div>
+      <div id="otherArea">${field('回答を待つ相手先', input('other', t.other, '例　財政課', 60), '必須')}</div>${setupCheck('', true)}${field(me ? '確認結果・申し送り' : '声かけ・進捗メモ', area('memo', '', me ? '例　内容を確認。数値の出典を追記してもらう。' : '例　残り2課の回答を待っている。明日もう一度確認する。', 500), '任意')}<div class="sub" id="loghint"></div></div>`;
+  function refresh() {
+    $('states').innerHTML = choices
+      .map(([k, l, ic]) =>
+        btn('newstate', l, k === s ? 'on' : '', ic, k, 'aria-pressed="' + (k === s) + '"'),
+      )
+      .join('');
+    $('otherArea').hidden = s !== 'wait';
+    refreshCheck(manual, true, t.due, s);
+    $('loghint').textContent =
+      s === 'done'
+        ? '完了後も未確認の重要日程は残ります。正式な決裁や送信は行いません。'
+        : '手元の記録に反映します。担当者や相手先への送信は行いません。';
+    modal.querySelector('[type=submit]').textContent = s === 'done' ? '記録して完了' : '記録する';
+  }
+  dialog(
+    me ? '確認結果を記録' : ext ? '回答状況を記録' : '声かけを記録',
+    body,
+    cancel() + submit('記録する'),
+    () => {
+      const next = {
+        ...t,
+        state: s,
+        other: s === 'wait' ? val('other') : '',
+        check: needs(s) ? val('check') : '',
+        closed: s === 'done' ? db.day : '',
+      };
+      const err = problem(next, db.day);
+      if (err) return error(err, s === 'wait' && !next.other ? 'other' : 'check');
+      const memo = val('memo'),
+        desc =
+          (me ? '確認結果' : ext ? '回答状況を確認' : '声かけを記録') +
+          '　／　' +
+          (next.other ? next.other + 'の' : '') +
+          roles[s] +
+          (next.check ? '　／　次回 ' + shortDate(next.check) : '');
+      commit(
+        () => {
+          Object.assign(task(id), next, { history: [...t.history, { date: db.day, text: desc, memo }] });
+        },
+        s === 'done'
+          ? '記録して案件を完了しました'
+          : next.check
+            ? '記録しました。次回確認は' + shortDate(next.check) + 'です'
+            : '自分の確認待ちにしました',
+      );
+    },
+    { back: isDetail ? () => detail(id) : null },
+  );
+  changeFn = (k, x) => {
+    if (k === 'newstate') {
+      s = x;
+      refresh();
+      modal.querySelector('[data-do="newstate"][data-id="' + s + '"]').focus({ preventScroll: true });
+    }
+    if (k === 'auto' || k === 'check') {
+      manual = k === 'check';
+      refreshCheck(manual, true, t.due, s);
+    }
+  };
+  refresh();
+}
+function reopen(id) {
+  const t = task(id);
+  if (person(t.owner)?.archived) {
+    return confirmation(
+      '未割当で再開しますか？',
+      '元の担当者が候補から外れています。未割当で再開すると、ホームから担当者を選べます。',
+      '再開する',
+      () => {
+        commit(
+          () => {
+            const t = task(id);
+            t.history.push({
+              date: db.day,
+              text: nameOf(t.owner) + 'さんの完了案件を未割当で再開',
+              memo: '',
+            });
+            t.closed = '';
+            t.owner = '';
+            t.state = 'none';
+          },
+          '未割当で再開しました',
+          resetView,
+        );
+      },
+      () => detail(id),
+    );
+  }
+  commit(
+    () => {
+      const t = task(id);
+      t.closed = '';
+      t.state = 'work';
+      t.check = suggest(t.due, true);
+      t.history.push({ date: db.day, text: '案件を再開　／　次回 ' + shortDate(t.check), memo: '' });
+    },
+    '担当者作業中に戻しました',
+    () => {
+      if (page === 'list') filter = initFilters();
+    },
+  );
+}
+function editEvent(id = '', link = '', back = null) {
+  const e = eventBy(id);
+  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || db.day), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div>${field('関連案件', optSel('etask', [['', 'なし（課全体の予定）'], ...db.tasks.map((t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title])], e?.task || link))}<p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
+  dialog(
+    e ? '重要日程の詳細・編集' : '重要日程を追加',
+    body,
+    (e ? btn('deleteevent', '削除', 'text danger', 'trash', id) : '') +
+      cancel() +
+      submit(e ? '変更を保存' : '追加する'),
+    (toggle = false) => {
+      const title = val('etitle'),
+        day = val('edate');
+      if (!title) return error('日程の名称を入力してください。', 'etitle');
+      if (!validDate(day)) return error('日付を入力してください。', 'edate');
+      const obj = {
+        id: id || uniq(),
+        title,
+        date: day,
+        kind: val('ekind'),
+        task: val('etask'),
+        done: toggle ? !e.done : !!e?.done,
+      };
+      commit(
+        () => {
+          if (e) Object.assign(eventBy(id), obj);
+          else db.events.push(obj);
+        },
+        toggle
+          ? obj.done
+            ? '日程を確認済みにしました'
+            : '未確認に戻しました'
+          : e
+            ? '重要日程を更新しました'
+            : '重要日程を追加しました',
+        () => {
+          if (page === 'schedule' && !e) {
+            evSet = 'open';
+            evKind = '';
+          }
+        },
+      );
+    },
+    { back, focus: id ? null : 'etitle' },
+  );
+}
+function confirmation(title, message, label, act, back = null, negative = false) {
+  dialog(
+    title,
+    `<p class="break">${esc(message)}</p>`,
+    cancel() + btn('yes', label, 'btn ' + (negative ? 'negative' : 'primary')),
+    null,
+    { cls: 'smallwin', back },
+  );
+  changeFn = (k) => {
+    if (k === 'yes') act();
+  };
+}
+function dayDialog() {
+  dialog(
+    'サンプルの基準日を変更',
+    `<div class="formgrid">${field('「今日」として扱う日付', date('simday', db.day))}<div class="chips">${btn('simday', '初期日（6/16）', 'pillbtn', '', 'start')}${btn('simday', '翌日', 'pillbtn', '', '1')}${btn('simday', '3日後', 'pillbtn', '', '3')}${btn('simday', '1週間後', 'pillbtn', '', '7')}</div>
+      <div class="strip">基準日を進めると、声かけや期限超過の対象が変わります。記録した内容はそのまま残ります。</div></div>`,
+    cancel() + submit('日付を変更'),
+    () => {
+      const d = val('simday');
+      if (!validDate(d) || d > '2199-12-20')
+        return error('基準日は1900年1月1日から2199年12月20日の範囲で入力してください。', 'simday');
+      const min = db.tasks.reduce(
+        (n, t) => [n, t.asked, t.closed, t.due && t.check > t.due ? t.check : ''].sort().at(-1),
+        '1900-01-01',
+      );
+      if (d < min)
+        return error(
+          '現在の記録と日付が矛盾します。' +
+            fullDate(min) +
+            '以降を選ぶか、設定からサンプルを初期化してください。',
+          'simday',
+        );
+      commit(
+        () => {
+          db.day = d;
+        },
+        '基準日を' + shortDate(d) + 'に変更しました',
+        () => (tab = 'all'),
+      );
+    },
+    { cls: 'smallwin' },
+  );
+}
+
+// 職員は担当者名簿の項目。ID・パスワードの発行や通知は行わない。
+function newMember(name = '') {
+  return { id: uniq(), name, cap: 10, avatar: -1, archived: false };
+}
+
+function staffProblem(users) {
+  const names = new Set();
+  for (const [i, u] of users.entries()) {
+    const field = 'memberName' + i;
+    const key = normalizeName(u.name);
+    if (!key || u.name.length > 24) return ['表示名を1〜24文字で入力してください。', field];
+    if (names.has(key)) return ['同名の職員は、所属やイニシャルで区別できる表示名にしてください。', field];
+    if (!Number.isInteger(u.cap) || u.cap < 1 || u.cap > 99)
+      return ['目安点は1〜99の整数にしてください。', 'memberCap' + i];
+    if (u.archived && assigned(u.id).length)
+      return ['未完了の案件を引き継いでから、担当候補から外してください。', field];
+    names.add(key);
+  }
+}
+
+// 一度登録した職員は非表示にしても ID と過去の案件を残す。
+function teamDialog(back = null, addNew = false) {
+  const users = structuredClone(db.team);
+  const original = users.length;
+  const dirty = () => {
+    modal.dataset.dirty = 'yes';
+  };
+  const read = () =>
+    users.forEach((u, i) => {
+      u.name = val('memberName' + i);
+      u.cap = Number(val('memberCap' + i));
+    });
+  if ((addNew || !users.length) && users.length < 500) users.push(newMember());
+
+  function renderStaff(focus = -1) {
+    $('memberRows').innerHTML = users
+      .map((u, i) => {
+        const count = assigned(u.id).length;
+        const action =
+          i >= original
+            ? ib('discardMember', '入力欄を削除', 'trash', i)
+            : btn(
+                'archiveMember',
+                u.archived ? '候補に戻す' : '候補から外す',
+                'text',
+                '',
+                i,
+                count ? 'disabled title="未完了案件の引き継ぎが必要です"' : '',
+              );
+        return `<div class="personEdit ${u.archived ? 'archived' : ''}">
+       <button type="button" class="pickFace" ${cmd('cycleFace', i)} title="アイコンを変更" aria-label="職員${i + 1}のアイコンを変更">${portrait(u.name ? u : { ...u, name: '職' })}</button>
+       ${field('表示名', input('memberName' + i, u.name, '例　田中 葵', 24))}
+       ${field('目安点', `<input id="memberCap${i}" type="number" inputmode="numeric" min="1" max="99" value="${u.cap}">`)}
+       <div class="memberStatus">${i >= original ? tag('新規', 'green') : u.archived ? tag('候補外', 'gray') : '担当 ' + count + '件'}${action}</div>
+     </div>`;
+      })
+      .join('');
+    $('addMember').disabled = users.length >= 500;
+    if (users.length >= 500) $('addMember').textContent = '登録上限（500人）';
+    if (focus >= 0) $('memberName' + focus)?.focus();
+  }
+
+  function save() {
+    read();
+    const errorInfo = staffProblem(users);
+    if (errorInfo) return error(...errorInfo);
+    const added = users.length - original;
+    commit(
+      () => {
+        db.team = users;
+      },
+      added ? added + '人の職員を追加しました' : '職員の設定を保存しました',
+      () => {
+        if (added) staff = users.at(-1).id;
+      },
+    );
+  }
+
+  const body = `<div class="staffIntro">名前だけで追加できます。目安は1人10点です。丸いアイコンを押すとイラストを変更できます。</div>
+ <div id="memberRows"></div>
+ <button type="button" id="addMember" class="btn outline" ${cmd('addmember')}>${icon('plus', 19)}職員を追加</button>
+ <p class="sub">異動時は未完了の案件を別の担当者に変更してから候補から外します。過去の記録は引き続き参照できます。</p>`;
+  dialog('職員と目安点の設定', body, cancel() + submit('保存する'), save, { back });
+  renderStaff(users.length > original ? users.length - 1 : -1);
+  changeFn = (key, x, el) => {
+    if (!['addmember', 'cycleFace', 'archiveMember', 'discardMember'].includes(key)) return;
+    read();
+    const i = Number(x);
+    dirty();
+    if (key === 'addmember') {
+      if (users.length >= 500) return;
+      if (!users.at(-1)?.name && users.length > 0) {
+        $('memberName' + (users.length - 1)).focus();
+        return;
+      }
+      users.push(newMember());
+      renderStaff(users.length - 1);
+      return;
+    }
+    if (key === 'cycleFace') {
+      const u = users[i];
+      u.avatar = u.avatar === 5 ? -1 : u.avatar + 1;
+      el.innerHTML = portrait(u.name ? u : { ...u, name: '職' });
+      return;
+    }
+    if (key === 'discardMember' && i >= original) users.splice(i, 1);
+    if (key === 'archiveMember' && i < original && !assigned(users[i].id).length)
+      users[i].archived = !users[i].archived;
+    renderStaff();
+  };
+}
+function profileDialog() {
+  const body = `<div class="formgrid">${field('所属', input('office', db.profile.office, '例　企画政策課', 30), '任意')}
+ ${field('管理職の表示名', input('manager', db.profile.label, '例　高橋 課長', 24), '任意')}
+ <p class="sub">右上に表示するための設定です。空欄でも台帳を利用できます。</p></div>`;
+  dialog(
+    '所属と表示名',
+    body,
+    cancel() + submit('保存する'),
+    () => {
+      const profile = { office: val('office'), label: val('manager') };
+      commit(() => (db.profile = profile), '表示を更新しました');
+    },
+    { focus: 'office' },
+  );
+}
+
+let liveLedger = null;
+function switchSample(on) {
+  if (on === demo || !loaded || busy) return;
+  closeDialog();
+  if (on) {
+    liveLedger = db;
+    db = seed();
+  } else {
+    db = liveLedger;
+    liveLedger = null;
+    db.day = today();
+  }
+  demo = on;
+  undoData = null;
+  $('toast').hidden = true;
+  resetView();
+  draw();
+}
+function settings() {
+  const item = (k, ic, label, note, cls = '') =>
+    `<button class="menuitem ${cls}" ${cmd(k)}>${icon(ic, 23)}<span>${label}<small>${note}</small></span></button>`;
+  const intro = demo
+    ? '架空のデータを使っています。自分の台帳には反映されません。'
+    : '確定したデータは、このブラウザに自動保存します。異動・端末の変更・閲覧データの削除前にはバックアップを取ってください。';
+  const options = demo
+    ? item('day', 'calendar', 'サンプルの基準日', fullDate(db.day)) +
+      item('reset', 'refresh', 'サンプルを初期化', '試した内容を取り消し、最初のサンプルに戻します') +
+      item('endDemo', 'verify', '自分の台帳に戻る', 'サンプルの変更は破棄します')
+    : item(
+        'export',
+        'download',
+        'バックアップを保存',
+        '職員・案件・対応履歴・重要日程・表示設定をJSONで保存します',
+      ) +
+      item('import', 'upload', 'バックアップから復元', '件数を確認して、今の台帳を置き換えます') +
+      item('sample', 'list', 'サンプルで試す', '架空の企画政策課で操作を試せます');
+  dialog(
+    '設定・データ管理',
+    `<div class="stack">
+   <div class="strip">${intro}</div>
+   <div class="menulist">
+   ${item('team', 'users', '職員と目安点の設定', '担当候補 ' + members().length + '人　職員を追加・編集できます')}
+   ${item('profile', 'user', '所属と表示名', '画面の右上に表示します')}
+   <hr>${options}</div>
+   <small>わりふり帳 v0.1.0　｜　管理職1人用</small>
+ </div>`,
+    btn('close', '閉じる', 'btn ghost'),
+  );
+}
+
+function help() {
+  dialog(
+    'わりふり帳の使い方',
+    `<div class="helptext">
+ <div class="strip">高い負荷が続く職員、自分の確認待ち、次に声をかける相手を把握するための台帳です。保存先はこのブラウザです。正式な決裁、メール送信や庁内共有は別途行ってください。</div>
+ <div><h3>職員を追加する</h3><p>「担当別の負荷」または歯車から職員名を登録します。ログインやメールアドレスは不要です。名簿にない職員は、依頼の入力中にも追加できます。異動時は未完了案件を引き継いでから担当候補から外します。</p></div>
+ <div><h3>口頭依頼を記録する</h3><p>件名だけでも登録できます。担当を決めるまではホームに残ります。担当者がいる場合、途中の確認日は期限までの中間日、期限未定では翌平日を提案します。土日を考慮し、祝日や閉庁日は手動で調整します。</p></div>
+ <div><h3>今日の対応を見る</h3><p>青は自分の確認、緑は声かけ、赤は期限超過です。カードを押すと絞り込めます。最終期限が今日の案件と未割当も含め、「すべて」には同じ案件を1回だけ出します。進捗を聞いたら「声かけ」で次回確認とメモを残せます。案件名を押すと履歴が開きます。</p></div>
+ <div><h3>負荷を見て割り振る</h3><p>未完了案件を軽1点・中2点・重3点で合計し、目安の8割から「注意」、目安以上は「高め」と表示します。回答や決裁を待っている案件も担当に含みます。点数は業務量の目安です。</p></div>
+ <div><h3>課の節目を忘れない</h3><p>関連する重要日程は案件を完了しても残ります。決裁や説明の終了後、それぞれ確認済みにしてください。</p></div>
+ <div><h3>保存と引き継ぎ</h3><p>保存先は今のブラウザ・プロファイル・設置場所です。同時編集や他のPCへの同期はありません。定期的に歯車からJSONを保存してください。JSONは暗号化されません。庁内で認められた保存先と専用の利用環境を使い、住民の個人情報や機微情報は記入しないでください。</p></div>
+ <div><h3>キーボード操作</h3><p>N で依頼を登録、 / で検索、Esc で入力を取り消して画面を閉じます。</p></div>
+ </div>`,
+    btn('close', '閉じる', 'btn primary'),
+  );
+}
+
+function backup(leaveOpen = false) {
+  if (demo) return;
+  const src = URL.createObjectURL(
+    new Blob([JSON.stringify(db)], { type: 'application/json;charset=utf-8' }),
+  );
+  const a = document.createElement('a');
+  a.href = src;
+  a.download = 'わりふり帳_' + db.day + '_' + Date.now() + '.json';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(src), 15000);
+  try {
+    localStorage.setItem('warifuricho:backup:' + ledgerKey, db.day);
+  } catch {}
+  backupDue = false;
+  statusNotice();
+  if (leaveOpen) {
+    $('backupHelp').textContent = 'ダウンロード先にJSONが保存されたことを確認してください。';
+  } else {
+    closeDialog();
+    flash('バックアップの保存先を確認してください');
+  }
+}
+function restorePreview(candidate) {
+  const stats = (d) => `職員 ${d.team.length}人・案件 ${d.tasks.length}件・日程 ${d.events.length}件`;
+  const current =
+    db.team.length || db.tasks.length || db.events.length || db.profile.office || db.profile.label;
+  dialog(
+    'バックアップから復元',
+    `<div class="stack">
+   <div><h3>現在の台帳</h3><p>${stats(db)}</p></div>
+   <div><h3>復元する台帳</h3><p>${stats(candidate)}</p><p class="sub break">${esc(candidate.profile.office)}</p></div>
+   <div class="strip caution">現在の台帳をすべて置き換えます。確認日と期限は今日の日付で再判定します。</div>
+   ${current ? btn('prebackup', '今の台帳を先に保存', 'btn outline', 'download') + '<p class="sub" id="backupHelp">JSONは平文です。承認された場所に保管してください。</p>' : ''}
+ </div>`,
+    cancel() + btn('restore', '置き換えて復元', 'btn primary'),
+    null,
+    { back: settings },
+  );
+  changeFn = (key) => {
+    if (key === 'prebackup') backup(true);
+    if (key === 'restore') commit(() => (db = candidate), '台帳を復元しました', resetView);
+  };
+}
+
+$('importFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file || demo || busy) return;
+  const source = modal.querySelector('[data-do="import"]');
+  if (!source) return;
+  try {
+    if (file.size > LIMIT) throw Error('24MB以下のファイルを選んでください。');
+    const candidate = parseLedger(await file.text());
+    if (modal.open && source.isConnected && !busy && !demo) restorePreview(candidate);
+  } catch (e) {
+    if (modal.open && source.isConnected)
+      error(
+        (e.name === 'Error' ? e.message : 'バックアップを読み取れません。') +
+          ' 現在の台帳は変更していません。',
+      );
+  }
+});
+
+function resetView() {
+  page = 'home';
+  tab = 'all';
+  sortBy = 'priority';
+  staff = members()[0]?.id || '';
+  mode = 'list';
+  filter = initFilters();
+  evSet = 'open';
+  evKind = '';
+  window.scrollTo(0, 0);
+}
+function search() {
+  go('list');
+  $('query').focus();
+}
+function dispatch(a, id, el) {
+  if (a === 'reload') {
+    location.reload();
+    return;
+  }
+  if (busy || !loaded) return;
+  if (modal.open && ['pickowner', 'weight', 'newstate', 'chooseDate', 'inlineMember', 'auto'].includes(a))
+    modal.dataset.dirty = 'yes';
+  if (!modal.open) refreshDate();
+  const inSheet = modal.open && modal.classList.contains('sheet');
+  switch (a) {
+    case 'nav':
+      if (id === 'load') staff = sortedTeam()[0]?.id || '';
+      go(id);
+      break;
+    case 'metric':
+    case 'tab':
+      if (id === 'open') return go('list');
+      tab = id;
+      draw();
+      if (a === 'metric' && window.innerWidth < 781) $('actions').scrollIntoView({ block: 'start' });
+      if (a === 'tab')
+        document.querySelector('[data-do="tab"][data-id="' + id + '"]')?.focus({ preventScroll: true });
+      break;
+    case 'search':
+      search();
+      break;
+    case 'new':
+      editTask();
+      break;
+    case 'newfor':
+      editTask('', id);
+      break;
+    case 'close':
+      closeDialog();
+      break;
+    case 'back':
+      if (backView) backView();
+      else closeDialog();
+      break;
+    case 'detail':
+      detail(id);
+      break;
+    case 'log':
+      logTask(id, inSheet);
+      break;
+    case 'edit':
+      editTask(id);
+      break;
+    case 'move':
+      moveTask(id, inSheet);
+      break;
+    case 'reopen':
+      reopen(id);
+      break;
+    case 'discardTask': {
+      const entry = task(id);
+      if (!entry || entry.state !== 'none') break;
+      confirmation(
+        '未割当の案件を削除しますか？',
+        '「' + entry.title + '」とその履歴を削除します。関連する重要日程は課全体の予定として残します。',
+        '削除する',
+        () =>
+          commit(() => {
+            db.tasks = db.tasks.filter((item) => item.id !== id);
+            for (const e of db.events) if (e.task === id) e.task = '';
+          }, '未割当の案件を削除しました'),
+        () => detail(id),
+        true,
+      );
+      break;
+    }
+    case 'chooseDate': {
+      const [key, n] = id.split(':');
+      $(key).value = n === 'x' ? '' : add(db.day, +n);
+      changeFn?.(key, val(key));
+      break;
+    }
+    case 'day':
+      if (demo) dayDialog();
+      break;
+    case 'simday':
+      $('simday').value = id === 'start' ? DAY : add(db.day, +id);
+      break;
+    case 'staff':
+      staff = id;
+      if (page === 'load') {
+        draw();
+        if (innerWidth < 781)
+          document.querySelector('.stafflayout>.stack').scrollIntoView({ block: 'start' });
+      } else go('load');
+      break;
+    case 'set':
+      filter.set = id;
+      filter.time = '';
+      filter.state = '';
+      draw();
+      break;
+    case 'mode':
+      mode = id;
+      draw();
+      break;
+    case 'clear':
+      filter = initFilters();
+      draw();
+      break;
+    case 'evset':
+      evSet = id;
+      draw();
+      break;
+    case 'addevent':
+      editEvent('', id, inSheet ? () => detail(id) : null);
+      break;
+    case 'event': {
+      const from = modal.dataset.task;
+      editEvent(id, '', inSheet ? () => detail(from) : null);
+      break;
+    }
+    case 'eventdone': {
+      if (modal.open && submitFn) {
+        submitFn(true);
+        break;
+      }
+      const e = eventBy(id);
+      commit(
+        () => (eventBy(id).done = !e.done),
+        e.done ? '未確認に戻しました' : '日程を確認済みにしました',
+      );
+      break;
+    }
+    case 'deleteevent':
+      confirmation(
+        '重要日程を削除しますか？',
+        '「' + eventBy(id).title + '」を削除します。関連案件は残ります。',
+        '削除する',
+        () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
+        () => editEvent(id),
+        true,
+      );
+      break;
+    case 'help':
+      help();
+      break;
+    case 'settings':
+      settings();
+      break;
+    case 'team':
+      teamDialog(modal.open ? settings : null);
+      break;
+    case 'profile':
+      profileDialog();
+      break;
+    case 'startStaff':
+      teamDialog(null, true);
+      break;
+    case 'sample':
+      switchSample(true);
+      break;
+    case 'endDemo':
+      switchSample(false);
+      break;
+    case 'export':
+      backup();
+      break;
+    case 'import':
+      $('importFile').click();
+      break;
+    case 'reset':
+      if (demo)
+        confirmation(
+          'サンプルを初期状態に戻しますか？',
+          '入力した案件や変更をすべて取り消し、6月16日のサンプルデータに戻します。',
+          '初期状態に戻す',
+          () => commit(() => (db = seed()), 'サンプルを初期状態に戻しました', resetView),
+          settings,
+          true,
+        );
+      break;
+    case 'undo':
+      if (undoData) commit(() => (db = undoData), '変更を取り消しました', null, '', true);
+      break;
+    case 'untoast':
+      $('toast').hidden = true;
+      break;
+    default:
+      if (modal.open) changeFn?.(a, id, el);
+  }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-do]');
+  if (el && !el.disabled) dispatch(el.dataset.do, el.dataset.id || '', el);
+});
+document.addEventListener('change', (e) => {
+  let k = e.target.id,
+    x = e.target.value;
+  if (k === 'importFile') return;
+  if (modal.open) {
+    changeFn?.(k, x);
+    return;
+  }
+  if (k === 'sorting') {
+    sortBy = x;
+    draw();
+    $('sorting').focus({ preventScroll: true });
+  }
+  if (k === 'evkind') {
+    evKind = x;
+    draw();
+    $('evkind').focus({ preventScroll: true });
+  }
+  if (['fstate', 'ftime', 'fowner'].includes(k)) {
+    filter[k.slice(1)] = x;
+    cases();
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'query') {
+    filter.query = e.target.value;
+    cases();
+  }
+  if (modal.open && $('error')) {
+    $('error').hidden = true;
+    modal.dataset.dirty = 'yes';
+  }
+});
+modal.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!busy && !e.isComposing) submitFn?.();
+});
+modal.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  if (!busy) closeDialog();
+});
+document.addEventListener('keydown', (e) => {
+  if (
+    !loaded ||
+    busy ||
+    e.isComposing ||
+    e.defaultPrevented ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    modal.open ||
+    e.target.matches('input,textarea,select')
+  )
+    return;
+  if (e.key === '/' || e.key === 'n' || e.key === 'N') {
+    e.preventDefault();
+    e.key === '/' ? search() : editTask();
+  }
+});
+openLedger();
+})();
+</script>
+</body>
+</html>

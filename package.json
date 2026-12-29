@@ -1,0 +1,18 @@
+{
+  "name": "warifuricho",
+  "version": "0.1.0",
+  "private": true,
+  "description": "わりふり帳 — 管理職の業務割り振りと進捗確認",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "test": "npm run check && node --test test/*.test.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.4",
+    "jsdom": "26.1.0"
+  }
+}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>わりふり帳｜業務の割り振り・進捗確認</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+__CSS__
+</style>
+</head>
+<body>
+<header class="site-head"><div class="shell topbar" id="top"></div></header>
+<div id="notice" role="status" hidden></div>
+<main class="shell" id="main"><p class="loading">台帳を開いています…</p></main>
+<dialog id="dialog" aria-labelledby="modtitle"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<input id="importFile" type="file" accept=".json,application/json" hidden>
+<noscript>わりふり帳の操作にはブラウザのJavaScriptを有効にしてください。</noscript>
+<script>
+__APP__
+</script>
+</body>
+</html>
