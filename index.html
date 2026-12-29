@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-r4CyTDyummEaMpt2OwFtN8MzMzN8pzTvM4hrFrsIN2Q='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xYVP/9mp55EmJCVjdsVYcQxVej95N3xYrqMHAB9UCzQ='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -3062,6 +3062,7 @@ function emptyLedger(day = today()) {
 }
 let db = emptyLedger(),
   demo = false;
+const activeDay = () => (demo ? db.day : today());
 const members = () => db.team.filter((u) => !u.archived);
 const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 function portrait(u) {
@@ -3523,9 +3524,11 @@ async function commit(cb, message, after = null, viewId = '', undo = false) {
   document.body.classList.add('saving');
   try {
     // 編集対象は常にコピーから ID で取り直す。失敗時もフォームの元データを変更しない。
+    const day = activeDay();
     db = structuredClone(old);
+    if (!demo) db.day = day;
     cb();
-    if (!demo) db.day = today();
+    if (!demo) db.day = day;
     validated(db);
     if (new Blob([JSON.stringify(db)]).size > LIMIT)
       throw Error('台帳が24MBを超えます。現在の台帳をバックアップしてください。');
@@ -4077,7 +4080,8 @@ function editTask(id = '', prefill = '', adding = false) {
   if (t?.state === 'done') return;
   let owner = t ? t.owner : prefill,
     w = t?.w || 2,
-    manual = !!t?.check;
+    manual = !!t?.check,
+    lastState = t?.state && t.state !== 'none' ? t.state : 'work';
   const candidate = newMember();
   const surname = (u) => u.name.split(/[\s　]/)[0];
   const shortName = (u) =>
@@ -4133,6 +4137,8 @@ function editTask(id = '', prefill = '', adding = false) {
       inlineButton.innerHTML = adding ? '登録済みの職員から選ぶ' : icon('plus', 18) + '職員を追加';
     $('state').disabled = !owner && !adding;
     if (!owner && !adding) {
+      const curState = val('state');
+      if (curState && curState !== 'none') lastState = curState;
       $('state').innerHTML = opt([['none', '未割当']], 'none');
     } else if (val('state') === 'none')
       $('state').innerHTML = opt(
@@ -4141,7 +4147,7 @@ function editTask(id = '', prefill = '', adding = false) {
           ['me', roles.me],
           ['wait', roles.wait],
         ],
-        'work',
+        lastState,
       );
     $('otherArea').hidden = val('state') !== 'wait';
     $('forecast').innerHTML = adding
@@ -4176,14 +4182,15 @@ function editTask(id = '', prefill = '', adding = false) {
         closed: '',
         history: t ? t.history.slice() : [],
       };
-    const err = problem(now, db.day);
+    const day = activeDay();
+    const err = problem(now, day);
     if (err) {
-      if (!now.asked || now.asked > db.day || (state === 'wait' && !now.other)) $('more').open = true;
+      if (!now.asked || now.asked > day || (state === 'wait' && !now.other)) $('more').open = true;
       return error(
         err,
         !now.title
           ? 'title'
-          : !now.asked || now.asked > db.day
+          : !now.asked || now.asked > day
             ? 'asked'
             : state === 'wait' && !now.other
               ? 'other'
@@ -4204,7 +4211,7 @@ function editTask(id = '', prefill = '', adding = false) {
       changes.push((now.other ? now.other + 'の' : '') + roles[state] + 'に変更');
     if (now.check && t?.check !== now.check) changes.push('次回確認　' + shortDate(now.check));
     if (!changes.length) return closeDialog();
-    now.history.push({ date: db.day, text: changes.join('　／　'), memo: '' });
+    now.history.push({ date: day, text: changes.join('　／　'), memo: '' });
     commit(
       () => {
         if (adding) db.team.push(candidate);
@@ -4245,6 +4252,7 @@ function editTask(id = '', prefill = '', adding = false) {
     }
     if (key === 'pickowner' || key === 'pickperson') owner = x;
     if (key === 'weight') w = +x;
+    if (key === 'state' && x !== 'none') lastState = x;
     if (key === 'check') manual = true;
     if (key === 'auto') manual = false;
     if (['pickowner', 'pickperson', 'weight', 'state'].includes(key)) {
@@ -4257,12 +4265,13 @@ function editTask(id = '', prefill = '', adding = false) {
   refresh();
 }
 function refreshCheck(manual, asLog = false, due = val('due'), state = val('state')) {
+  const base = activeDay();
   $('checkArea').hidden = !needs(state);
-  if (!manual) $('check').value = suggest(due, asLog);
+  if (!manual) $('check').value = suggest(due, asLog, base);
   $('autoCheck').textContent = manual ? '手動指定' : '自動提案';
   $('hint').innerHTML = manual
     ? btn('auto', '自動提案に戻す', '')
-    : due && due <= db.day
+    : due && due <= base
       ? '期限を迎えているため、本日も表示します。'
       : asLog
         ? '翌平日を目安にしています。'
@@ -4280,7 +4289,7 @@ function moveTask(id, isDetail = false) {
   if (!choices.length) return editTask(id, '', db.team.length < 500);
   const body =
     headline(t) +
-    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due))}</div>`;
+    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
   dialog(
     t.owner ? '担当を変更' : '担当を割り振る',
     body,
@@ -4293,7 +4302,8 @@ function moveTask(id, isDetail = false) {
         now.state = 'work';
         now.check = val('check');
       }
-      const err = problem(now, db.day);
+      const day = activeDay();
+      const err = problem(now, day);
       if (err) return error(err, 'check');
       const text =
         '担当変更　' +
@@ -4303,7 +4313,7 @@ function moveTask(id, isDetail = false) {
         (t.owner ? '' : '　次回確認 ' + shortDate(now.check));
       commit(
         () => {
-          Object.assign(task(id), now, { history: [...t.history, { date: db.day, text, memo: '' }] });
+          Object.assign(task(id), now, { history: [...t.history, { date: day, text, memo: '' }] });
         },
         nameOf(dest) + 'さんに割り振りました',
       );
@@ -4359,14 +4369,15 @@ function logTask(id, isDetail = false) {
     body,
     cancel() + submit('記録する'),
     () => {
+      const day = activeDay();
       const next = {
         ...t,
         state: s,
         other: s === 'wait' ? val('other') : '',
         check: needs(s) ? val('check') : '',
-        closed: s === 'done' ? db.day : '',
+        closed: s === 'done' ? day : '',
       };
-      const err = problem(next, db.day);
+      const err = problem(next, day);
       if (err) return error(err, s === 'wait' && !next.other ? 'other' : 'check');
       const memo = val('memo'),
         desc =
@@ -4377,7 +4388,7 @@ function logTask(id, isDetail = false) {
           (next.check ? '　／　次回 ' + shortDate(next.check) : '');
       commit(
         () => {
-          Object.assign(task(id), next, { history: [...t.history, { date: db.day, text: desc, memo }] });
+          Object.assign(task(id), next, { history: [...t.history, { date: day, text: desc, memo }] });
         },
         s === 'done'
           ? '記録して案件を完了しました'
@@ -4562,7 +4573,8 @@ function teamDialog(back = null, addNew = false) {
   const read = () =>
     users.forEach((u, i) => {
       u.name = val('memberName' + i);
-      u.cap = Number(val('memberCap' + i));
+      const raw = val('memberCap' + i);
+      u.cap = raw === '' ? '' : Number(raw);
     });
   if ((addNew || !users.length) && users.length < 500) users.push(newMember());
 
@@ -4812,8 +4824,25 @@ function dispatch(a, id, el) {
     return;
   }
   if (busy || !loaded) return;
-  if (modal.open && ['pickowner', 'weight', 'newstate', 'chooseDate', 'inlineMember', 'auto'].includes(a))
+  if (
+    modal.open &&
+    [
+      'pickowner',
+      'weight',
+      'newstate',
+      'chooseDate',
+      'inlineMember',
+      'auto',
+      'simday',
+      'addmember',
+      'cycleFace',
+      'archiveMember',
+      'discardMember',
+    ].includes(a)
+  ) {
     modal.dataset.dirty = 'yes';
+    if ($('error')) $('error').hidden = true;
+  }
   if (!modal.open) refreshDate();
   const inSheet = modal.open && modal.classList.contains('sheet');
   switch (a) {
@@ -4880,7 +4909,7 @@ function dispatch(a, id, el) {
     }
     case 'chooseDate': {
       const [key, n] = id.split(':');
-      $(key).value = n === 'x' ? '' : add(db.day, +n);
+      $(key).value = n === 'x' ? '' : add(activeDay(), +n);
       changeFn?.(key, val(key));
       break;
     }
@@ -4936,16 +4965,18 @@ function dispatch(a, id, el) {
       );
       break;
     }
-    case 'deleteevent':
+    case 'deleteevent': {
+      const prevBack = backView;
       confirmation(
         '重要日程を削除しますか？',
         '「' + eventBy(id).title + '」を削除します。関連案件は残ります。',
         '削除する',
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
-        () => editEvent(id),
+        () => editEvent(id, '', prevBack),
         true,
       );
       break;
+    }
     case 'help':
       help();
       break;
@@ -4985,7 +5016,7 @@ function dispatch(a, id, el) {
         );
       break;
     case 'undo':
-      if (undoData) commit(() => (db = undoData), '変更を取り消しました', null, '', true);
+      if (undoData) commit(() => (db = structuredClone(undoData)), '変更を取り消しました', null, '', true);
       break;
     case 'untoast':
       $('toast').hidden = true;
@@ -5003,6 +5034,8 @@ document.addEventListener('change', (e) => {
     x = e.target.value;
   if (k === 'importFile') return;
   if (modal.open) {
+    if ($('error')) $('error').hidden = true;
+    modal.dataset.dirty = 'yes';
     changeFn?.(k, x);
     return;
   }
