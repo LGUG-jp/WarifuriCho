@@ -322,11 +322,40 @@ function eventView() {
           '</section>'
       }</div>`;
 }
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || el === document.body || modal.open) return null;
+  if (el.id) return { type: 'id', id: el.id };
+  if (el.dataset?.do) {
+    const action = el.dataset.do,
+      id = el.dataset.id || '';
+    const same = [...document.querySelectorAll('[data-do]')].filter(
+      (n) => n.dataset.do === action && (n.dataset.id || '') === id,
+    );
+    return { type: 'cmd', action, id, cls: el.className, index: same.indexOf(el) };
+  }
+  return null;
+}
+function restoreFocus(saved) {
+  if (!saved || modal.open) return;
+  let target = null;
+  if (saved.type === 'id') target = $(saved.id);
+  else if (saved.type === 'cmd') {
+    const same = [...document.querySelectorAll('[data-do]')].filter(
+      (n) => n.dataset.do === saved.action && (n.dataset.id || '') === saved.id,
+    );
+    target = same[saved.index] || same.find((n) => n.className === saved.cls) || same[0] || null;
+  }
+  if (!target) target = document.querySelector('.nav [data-do="nav"][aria-current="page"]');
+  target?.focus({ preventScroll: true });
+}
 function draw() {
+  const savedFocus = captureFocus();
   if (filter.owner && filter.owner !== 'none' && !teamOptions().some(([id]) => id === filter.owner))
     filter.owner = '';
   render();
   if (page === 'list') cases();
+  restoreFocus(savedFocus);
 }
 function go(k, reset = true) {
   if (reset) {

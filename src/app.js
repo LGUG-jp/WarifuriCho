@@ -181,13 +181,22 @@ function dispatch(a, id, el) {
       const targetEvent = eventBy(id);
       if (!targetEvent) break;
       const prevBack = backView;
+      const draft = {
+        title: val('etitle'),
+        date: val('edate'),
+        kind: val('ekind'),
+        task: val('etask'),
+        showDone: !modal.querySelector('[data-do="showDoneTasks"]'),
+        dirty: modal.dataset.dirty === 'yes',
+      };
       confirmation(
         '重要日程を削除しますか？',
         '「' + targetEvent.title + '」を削除します。関連案件は残ります。',
         '削除する',
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
-        () => editEvent(id, '', prevBack),
+        () => editEvent(id, '', prevBack, draft),
         true,
+        draft.dirty,
       );
       break;
     }
