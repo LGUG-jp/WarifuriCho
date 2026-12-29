@@ -5,6 +5,7 @@ function resetView() {
   staff = members()[0]?.id || '';
   mode = 'list';
   filter = initFilters();
+  listLimit = LIST_PAGE;
   evSet = 'open';
   evKind = '';
   window.scrollTo(0, 0);
@@ -47,6 +48,7 @@ function dispatch(a, id, el) {
   switch (a) {
     case 'nav':
       if (id === 'load') staff = sortedTeam()[0]?.id || '';
+      if (id === 'list') listLimit = LIST_PAGE;
       go(id);
       break;
     case 'metric':
@@ -130,15 +132,22 @@ function dispatch(a, id, el) {
       filter.set = id;
       filter.time = '';
       filter.state = '';
+      listLimit = LIST_PAGE;
       draw();
       break;
     case 'mode':
       mode = id;
+      listLimit = LIST_PAGE;
       draw();
       break;
     case 'clear':
       filter = initFilters();
+      listLimit = LIST_PAGE;
       draw();
+      break;
+    case 'morecases':
+      listLimit += LIST_PAGE;
+      cases();
       break;
     case 'evset':
       evSet = id;
@@ -253,12 +262,14 @@ document.addEventListener('change', (e) => {
   }
   if (['fstate', 'ftime', 'fowner'].includes(k)) {
     filter[k.slice(1)] = x;
+    listLimit = LIST_PAGE;
     cases();
   }
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'query') {
     filter.query = e.target.value;
+    listLimit = LIST_PAGE;
     cases();
   }
   if (modal.open && $('error')) {

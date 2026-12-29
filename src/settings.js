@@ -67,18 +67,19 @@ function help() {
 
 function backup(leaveOpen = false) {
   if (demo) return;
+  const day = activeDay();
   const src = URL.createObjectURL(
     new Blob([JSON.stringify(db)], { type: 'application/json;charset=utf-8' }),
   );
   const a = document.createElement('a');
   a.href = src;
-  a.download = 'わりふり帳_' + db.day + '_' + Date.now() + '.json';
+  a.download = 'わりふり帳_' + day + '_' + Date.now() + '.json';
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(src), 15000);
   try {
-    localStorage.setItem('warifuricho:backup:' + ledgerKey, db.day);
+    localStorage.setItem('warifuricho:backup:' + ledgerKey, day);
   } catch {}
   backupDue = false;
   statusNotice();

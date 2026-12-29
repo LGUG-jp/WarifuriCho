@@ -17,7 +17,8 @@ async function until(condition, msg) {
 }
 async function start(t, idb = new IDBFactory(), nowFn = null) {
   const errors = [];
-  let exported;
+  let exported,
+    lastDownload = '';
   const vc = new VirtualConsole();
   vc.on('jsdomError', (error) => errors.push(error.message));
   const instance = new JSDOM(html, {
@@ -40,7 +41,9 @@ async function start(t, idb = new IDBFactory(), nowFn = null) {
         return 'blob:test';
       };
       w.URL.revokeObjectURL = () => {};
-      w.HTMLAnchorElement.prototype.click = () => {};
+      w.HTMLAnchorElement.prototype.click = function () {
+        lastDownload = this.download || '';
+      };
       if (nowFn) w.Date.now = () => nowFn();
     },
   });
@@ -111,7 +114,24 @@ async function start(t, idb = new IDBFactory(), nowFn = null) {
     reader.readAsText(exported);
     return ready;
   };
-  return { click, fill, submit, text, view, byId, find, required, doc, idb, idle, file, download, readExported };
+  return {
+    click,
+    fill,
+    submit,
+    text,
+    view,
+    byId,
+    find,
+    required,
+    doc,
+    w,
+    idb,
+    idle,
+    file,
+    download,
+    readExported,
+    lastDownload: () => lastDownload,
+  };
 }
 
 test('単独HTMLのスクリプトはCSPと一致し、外部読み込みがない', () => {
@@ -700,4 +720,152 @@ test('起動時の整合性エラー画面から保存済み原本を改変せ�
   await y.idle();
   assert.match(y.view(), /未来日付の案件/);
   assert.deepEqual(await y.download(), originalData);
+});
+
+test('大量完了案件は100件ずつ段階表示され、重要日程の関連案件は未完了と紐づき済み完了案件に絞られる', async (t) => {
+  const team = [
+    { id: 'u1', name: '佐藤 健', cap: 10, avatar: 0, archived: false },
+    { id: 'u2', name: '鈴木 花', cap: 10, avatar: 1, archived: false },
+  ];
+  const tasks = [];
+  for (let i = 0; i < 5; i++) {
+    tasks.push({
+      id: 'o' + i,
+      owner: 'u1',
+      w: 2,
+      title: '進行中案件 ' + (i + 1),
+      state: 'work',
+      asked: '2026-06-01',
+      due: '2026-06-20',
+      check: '2026-06-18',
+      other: '',
+      kind: '一般',
+      note: '',
+      closed: '',
+      history: [{ date: '2026-06-01', text: '登録', memo: '' }],
+    });
+  }
+  for (let i = 0; i < 120; i++) {
+    tasks.push({
+      id: 'd' + i,
+      owner: 'u2',
+      w: 1,
+      title: '完了案件 ' + (i + 1),
+      state: 'done',
+      asked: '2026-05-01',
+      due: '2026-05-20',
+      check: '',
+      other: '',
+      kind: '一般',
+      note: '',
+      closed: '2026-05-15',
+      history: [{ date: '2026-05-15', text: '完了', memo: '' }],
+    });
+  }
+  const events = [
+    { id: 'e1', title: '完了案件の決裁', date: '2026-06-25', kind: '決裁', task: 'd0', done: false },
+  ];
+  const idb = new IDBFactory();
+  await new Promise((resolve, reject) => {
+    const req = idb.open('warifuricho-ledger', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('ledgers');
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('ledgers', 'readwrite');
+      tx.objectStore('ledgers').put(
+        {
+          revision: 'rev1',
+          data: { v: 2, day: '2026-06-16', profile: { office: '総務課', label: '課長' }, team, tasks, events },
+        },
+        '/work/',
+      );
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  const x = await start(t, idb, () => Date.parse('2026-06-16T03:00:00Z'));
+  x.click('nav', 'list');
+  x.click('set', 'done');
+  assert.equal(x.byId('resultCount').textContent, '120件');
+  assert.equal(x.doc.querySelectorAll('#records .colrow:not(.legend)').length, 100);
+  assert.match(x.required('.morebar').textContent, /さらに20件表示/);
+  x.click('morecases');
+  assert.equal(x.doc.querySelectorAll('#records .colrow:not(.legend)').length, 120);
+  assert.equal(x.find('.morebar'), null);
+
+  // 重要日程追加では未完了案件のみ（なし + 5件 = 6件）
+  x.click('nav', 'schedule');
+  x.click('addevent');
+  assert.equal(x.doc.querySelectorAll('#etask option').length, 6);
+  x.click('back');
+
+  // 完了案件に紐づいた既存日程を編集する場合は、その完了案件が選択状態で含まれる（6 + 1 = 7件）
+  x.click('event', 'e1');
+  assert.equal(x.doc.querySelectorAll('#etask option').length, 7);
+  assert.equal(x.byId('etask').value, 'd0');
+});
+
+test('職員1名時に負荷画面から担当変更をキャンセルすると案件詳細へ遷移せずモーダルを閉じる', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  x.fill('memberName0', '田中 太郎');
+  await x.submit();
+  x.click('new');
+  x.fill('title', '単独担当の案件');
+  await x.submit();
+
+  // 負荷画面から「担当変更」→ 職員1名のため依頼編集へフォールバック → キャンセルで閉じる
+  x.click('nav', 'load');
+  x.click('move');
+  assert.ok(x.find('dialog[open]'));
+  x.click('back');
+  assert.equal(x.find('dialog[open]'), null);
+
+  // 案件詳細から「担当変更」→ キャンセルで案件詳細へ戻る
+  x.click('detail');
+  assert.ok(x.find('dialog.sheet[open]'));
+  x.click('move');
+  assert.equal(x.find('dialog.sheet[open]'), null);
+  assert.ok(x.find('dialog[open]'));
+  x.click('back');
+  assert.ok(x.find('dialog.sheet[open]'));
+});
+
+test('日またぎ後に設定モーダルからのバックアップ日付とフォーム既定日が当日になる', async (t) => {
+  let now = Date.parse('2026-06-16T14:50:00Z'); // JST 2026-06-16 23:50
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('new');
+  x.fill('title', '前日登録の案件');
+  await x.submit();
+
+  // 設定モーダルを開いたまま日またぎ（JST 2026-06-17 00:05）
+  x.click('settings');
+  now = Date.parse('2026-06-16T15:05:00Z');
+  x.click('export');
+  assert.match(x.lastDownload(), /^わりふり帳_2026-06-17_/);
+  assert.equal(x.w.localStorage.getItem('warifuricho:backup:/work/'), '2026-06-17');
+
+  // 案件詳細を開いたまま日またぎしても、重要日程追加の日付初期値が当日になる
+  let now2 = Date.parse('2026-06-16T14:50:00Z');
+  const y = await start(t, new IDBFactory(), () => now2);
+  y.click('new');
+  y.fill('title', '日程テスト案件');
+  await y.submit();
+  y.click('detail');
+  now2 = Date.parse('2026-06-16T15:05:00Z');
+  y.click('addevent');
+  assert.equal(y.byId('edate').value, '2026-06-17');
+  y.click('back');
+  y.click('close');
+
+  // ショートカットキー N（dispatchを経由しない経路）でも新規依頼の依頼日が当日になる
+  let now3 = Date.parse('2026-06-16T14:50:00Z');
+  const z = await start(t, new IDBFactory(), () => now3);
+  now3 = Date.parse('2026-06-16T15:05:00Z');
+  z.doc.body.dispatchEvent(new z.w.KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+  assert.equal(z.byId('asked').value, '2026-06-17');
 });

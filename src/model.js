@@ -66,11 +66,28 @@ function portrait(u) {
   return `<span class="avatar monogram tone${tone}" aria-hidden="true">${esc(letter)}</span>`;
 }
 
+const teamIndex = () => new Map(db.team.map((u) => [u.id, u]));
+function loadIndex() {
+  const m = new Map();
+  for (const t of db.tasks) {
+    if (t.state === 'done') continue;
+    const k = t.owner || '';
+    let entry = m.get(k);
+    if (!entry) {
+      entry = { tasks: [], score: 0, work: 0 };
+      m.set(k, entry);
+    }
+    entry.tasks.push(t);
+    entry.score += t.w;
+    if (t.state === 'work') entry.work++;
+  }
+  return m;
+}
 const task = (id) => db.tasks.find((t) => t.id === id),
   eventBy = (id) => db.events.find((e) => e.id === id),
-  person = (id) => db.team.find((u) => u.id === id),
-  nameOf = (id) => person(id)?.name || '未割当',
-  av = (id) => portrait(person(id));
+  person = (id, tm) => (tm ? tm.get(id) : db.team.find((u) => u.id === id)),
+  nameOf = (id, tm) => person(id, tm)?.name || '未割当',
+  av = (id, tm) => portrait(person(id, tm));
 const active = () => db.tasks.filter((t) => t.state !== 'done'),
   assigned = (id) => active().filter((t) => t.owner === id),
   score = (id) => assigned(id).reduce((a, t) => a + t.w, 0);

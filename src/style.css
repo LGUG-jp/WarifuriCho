@@ -2892,3 +2892,13 @@ body.saving button {
 body.saving .btn.primary {
   opacity: 0.65;
 }
+
+.morebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-offE9jGo0BAI+LthgvvevAKLnqc3Y10poa47lYbenz4='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-yRaP90eoRdke4ouxPV+6DkvtWfzenwiRA2a5BK0qceE='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -2902,6 +2902,16 @@ body.saving button {
 body.saving .btn.primary {
   opacity: 0.65;
 }
+
+.morebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+}
 </style>
 </head>
 <body>
@@ -3073,11 +3083,28 @@ function portrait(u) {
   return `<span class="avatar monogram tone${tone}" aria-hidden="true">${esc(letter)}</span>`;
 }
 
+const teamIndex = () => new Map(db.team.map((u) => [u.id, u]));
+function loadIndex() {
+  const m = new Map();
+  for (const t of db.tasks) {
+    if (t.state === 'done') continue;
+    const k = t.owner || '';
+    let entry = m.get(k);
+    if (!entry) {
+      entry = { tasks: [], score: 0, work: 0 };
+      m.set(k, entry);
+    }
+    entry.tasks.push(t);
+    entry.score += t.w;
+    if (t.state === 'work') entry.work++;
+  }
+  return m;
+}
 const task = (id) => db.tasks.find((t) => t.id === id),
   eventBy = (id) => db.events.find((e) => e.id === id),
-  person = (id) => db.team.find((u) => u.id === id),
-  nameOf = (id) => person(id)?.name || '未割当',
-  av = (id) => portrait(person(id));
+  person = (id, tm) => (tm ? tm.get(id) : db.team.find((u) => u.id === id)),
+  nameOf = (id, tm) => person(id, tm)?.name || '未割当',
+  av = (id, tm) => portrait(person(id, tm));
 const active = () => db.tasks.filter((t) => t.state !== 'done'),
   assigned = (id) => active().filter((t) => t.owner === id),
   score = (id) => assigned(id).reduce((a, t) => a + t.w, 0);
@@ -3645,10 +3672,12 @@ const navs = [
   ['schedule', '重要日程', 'calendar'],
 ];
 const initFilters = () => ({ query: '', owner: '', state: '', time: '', set: 'open' });
+const LIST_PAGE = 100;
 let page = 'home',
   tab = 'all',
   sortBy = 'priority',
   filter = initFilters(),
+  listLimit = LIST_PAGE,
   mode = 'list',
   staff = '',
   evSet = 'open',
@@ -3672,7 +3701,7 @@ const etag = (k) =>
 const stateTag = (t) =>
   tag(roles[t.state], { work: 'green', me: '', wait: 'purple', none: 'yellow', done: 'gray' }[t.state]);
 const loadTag = (n, c) => tag(rankname(n, c), 'level ' + rank(n, c));
-const who = (id) => `<span class="load-name">${av(id)}<span class="cut">${esc(nameOf(id))}</span></span>`;
+const who = (id, tm) => `<span class="load-name">${av(id, tm)}<span class="cut">${esc(nameOf(id, tm))}</span></span>`;
 function when(t) {
   const due = t.due,
     n = due ? days(due) : null;
@@ -3699,7 +3728,9 @@ function render() {
   document.title = heading + ' ｜ わりふり帳';
 }
 function homeView() {
-  const all = active(),
+  const tm = teamIndex(),
+    lm = loadIndex(),
+    all = active(),
     now = all.filter(inHome);
   const g = {
     all: now,
@@ -3740,8 +3771,8 @@ function homeView() {
     );
   return `<section class="metrics" aria-label="未完了案件の集計">${cards.map(([k, l]) => `<button class="metric ${k}" ${cmd('metric', k)} title="${l}を表示"><span><span class="label">${l}</span><span class="metric-value"><span class="num">${g[k].length}</span><small>件</small></span></span>${art(k)}</button>`).join('')}</section>
       <div class="dash ${list.length === 6 ? 'balanced' : ''}"><section class="panel" id="actions">${sec('今日の対応', 'checklist', sort)}<div class="tabbar">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" ${cmd('tab', k)} aria-pressed="${tab === k}">${l}<span class="count num">${g[k].length}</span></button>`).join('')}</div>
-      <div class="actionlist">${list.map(actionRow).join('') || (tab === 'all' && !db.tasks.length ? firstSteps() : empty(tab === 'all' ? '今日の対応はありません' : '該当する案件はありません', tab !== 'all' ? '「すべて」で他の対応を確認できます。' : ''))}</div></section>
-      <aside class="right"><section class="panel">${sec('担当別の負荷', 'users', members().length ? btn('nav', '詳しく見る', 'text', '', 'load') : btn('startStaff', '職員を追加', 'text', 'plus'))}<div class="board-load">${sortedTeam().slice(0, 5).map(personline).join('') || '<p class="sub emptyNote">職員を追加すると、担当件数と負荷がここに表示されます。</p>'}<div class="load-foot">${icon('info', 16)}${members().length > 5 ? '負荷が高い順に5人 / 全' + members().length + '人' : '負荷の目安　軽 1点 ・ 中 2点 ・ 重 3点'}</div></div></section>
+      <div class="actionlist">${list.map((t) => actionRow(t, tm)).join('') || (tab === 'all' && !db.tasks.length ? firstSteps() : empty(tab === 'all' ? '今日の対応はありません' : '該当する案件はありません', tab !== 'all' ? '「すべて」で他の対応を確認できます。' : ''))}</div></section>
+      <aside class="right"><section class="panel">${sec('担当別の負荷', 'users', members().length ? btn('nav', '詳しく見る', 'text', '', 'load') : btn('startStaff', '職員を追加', 'text', 'plus'))}<div class="board-load">${sortedTeam(lm).slice(0, 5).map((u) => personline(u, tm, lm)).join('') || '<p class="sub emptyNote">職員を追加すると、担当件数と負荷がここに表示されます。</p>'}<div class="load-foot">${icon('info', 16)}${members().length > 5 ? '負荷が高い順に5人 / 全' + members().length + '人' : '負荷の目安　軽 1点 ・ 中 2点 ・ 重 3点'}</div></div></section>
       <section class="panel">${sec('直近の重要日程', 'calendar', openEvents().length ? btn('nav', 'すべて見る', 'text', '', 'schedule') : btn('addevent', '日程を追加', 'text', 'plus'))}<div class="soon">${
         openEvents()
           .slice(0, 3)
@@ -3761,7 +3792,7 @@ function firstSteps() {
    <div class="flex wrap center">${hasTeam ? btn('new', '依頼を登録', 'btn primary', 'plus') : btn('startStaff', '職員を追加', 'btn primary', 'plus')}
    ${!demo ? btn('sample', 'サンプルで試す', 'btn outline') : ''}</div></div>`;
 }
-function actionRow(t) {
+function actionRow(t, tm) {
   const me = t.state === 'me',
     none = !t.owner;
   const sub = me
@@ -3771,22 +3802,24 @@ function actionRow(t) {
       : none
         ? '担当者を決めてください'
         : '進捗を確認';
-  return `<div class="actionrow"><button class="rowmain plain" ${cmd('detail', t.id)} title="${esc(t.title)}の詳細">${av(t.owner)}<span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="rowmeta"><span class="cut">${esc(nameOf(t.owner))}</span><i class="bar"></i><span class="cut">${esc(sub)}</span></span></span>${when(t)}</button>${btn(none ? 'move' : 'log', none ? '割り振る' : me ? '確認する' : '声かけ', 'act ' + (me ? '' : none ? 'none' : 'ask'), none ? 'users' : me ? 'verify' : 'chat', t.id)}</div>`;
+  return `<div class="actionrow"><button class="rowmain plain" ${cmd('detail', t.id)} title="${esc(t.title)}の詳細">${av(t.owner, tm)}<span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="rowmeta"><span class="cut">${esc(nameOf(t.owner, tm))}</span><i class="bar"></i><span class="cut">${esc(sub)}</span></span></span>${when(t)}</button>${btn(none ? 'move' : 'log', none ? '割り振る' : me ? '確認する' : '声かけ', 'act ' + (me ? '' : none ? 'none' : 'ask'), none ? 'users' : me ? 'verify' : 'chat', t.id)}</div>`;
 }
-function sortedTeam() {
-  const totals = new Map(members().map((u) => [u.id, 0]));
-  for (const t of active()) if (t.owner) totals.set(t.owner, totals.get(t.owner) + t.w);
-  return members().sort((a, b) => totals.get(b.id) / b.cap - totals.get(a.id) / a.cap);
+function sortedTeam(lm = loadIndex()) {
+  return members().sort(
+    (a, b) => (lm.get(b.id)?.score || 0) / b.cap - (lm.get(a.id)?.score || 0) / a.cap,
+  );
 }
 const meter = (n, cap) =>
   `<span class="bartrack" aria-hidden="true"><span style="--level:${Math.min(100, (n / cap) * 100)}%"></span></span>`;
 const points = (n, c) => `<span class="pt"><b class="num">${n}</b> / ${c}点</span>`;
-function personline(u) {
-  const n = score(u.id),
+function personline(u, tm, lm = loadIndex()) {
+  const st = lm.get(u.id),
+    n = st?.score || 0,
     c = u.cap,
     level = rank(n, c),
-    a = assigned(u.id);
-  return `<button class="personline ${level}" ${cmd('staff', u.id)} title="${esc(u.name)}　${rankname(n, c)}　作業中 ${a.filter((t) => t.state === 'work').length}件">${who(u.id)}${meter(n, c)}${points(n, c)}<span class="ncount">${a.length}件</span></button>`;
+    count = st?.tasks.length || 0,
+    work = st?.work || 0;
+  return `<button class="personline ${level}" ${cmd('staff', u.id)} title="${esc(u.name)}　${rankname(n, c)}　作業中 ${work}件">${who(u.id, tm)}${meter(n, c)}${points(n, c)}<span class="ncount">${count}件</span></button>`;
 }
 const teamOptions = () =>
   (filter.set === 'done' ? db.team : members()).map((u) => [
@@ -3829,6 +3862,7 @@ function caseView() {
       <div id="records"></div>`;
 }
 function cases() {
+  const tm = teamIndex();
   const q = filter.query.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, '');
   const finished = filter.set === 'done';
   const list = db.tasks
@@ -3848,7 +3882,7 @@ function cases() {
         return false;
       return (
         !q ||
-        [t.title, t.note, t.other, nameOf(t.owner), t.kind].some((s) =>
+        [t.title, t.note, t.other, nameOf(t.owner, tm), t.kind].some((s) =>
           s.normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(q),
         )
       );
@@ -3868,37 +3902,44 @@ function cases() {
     $('records').innerHTML = `<div class="lanes" style="--n:${lanes.length}">${lanes
       .map((k) => {
         const ls = list.filter((t) => t.state === k);
-        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner)}${when(t)}</span>${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
+        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner, tm)}${when(t)}</span>${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
       })
       .join('')}</div>`;
     return;
   }
+  const shown = list.slice(0, listLimit);
+  const remain = list.length - shown.length;
   $('records').innerHTML =
-    `<section class="panel datawrap"><div class="colrow legend"><span>案件名・重さ</span><span>担当者</span><span>ボールの所在</span><span class="checkpoint">次回確認</span><span>${finished ? '完了日' : '最終期限'}</span><span></span></div>${list.map((t) => `<button class="colrow" ${cmd('detail', t.id)}><span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="mark">${t.kind}　・　${weights[t.w]}（${t.w}点）</span></span>${who(t.owner)}<span class="grow">${stateTag(t)}${t.other ? '<span class="mark cut">' + esc(t.other) + '</span>' : ''}</span><span class="checkpoint ${ask(t) ? 'late-text' : ''}">${t.check ? shortDate(t.check) : '—'}</span>${when(t)}${icon('right', 18)}</button>`).join('')}</section>`;
+    `<section class="panel datawrap"><div class="colrow legend"><span>案件名・重さ</span><span>担当者</span><span>ボールの所在</span><span class="checkpoint">次回確認</span><span>${finished ? '完了日' : '最終期限'}</span><span></span></div>${shown.map((t) => `<button class="colrow" ${cmd('detail', t.id)}><span class="grow"><span class="rowtitle cut">${esc(t.title)}</span><span class="mark">${t.kind}　・　${weights[t.w]}（${t.w}点）</span></span>${who(t.owner, tm)}<span class="grow">${stateTag(t)}${t.other ? '<span class="mark cut">' + esc(t.other) + '</span>' : ''}</span><span class="checkpoint ${ask(t) ? 'late-text' : ''}">${t.check ? shortDate(t.check) : '—'}</span>${when(t)}${icon('right', 18)}</button>`).join('')}${remain ? `<div class="morebar"><span class="sub">${shown.length} / ${list.length}件を表示中</span>${btn('morecases', 'さらに' + Math.min(LIST_PAGE, remain) + '件表示', 'btn outline sm')}</div>` : ''}</section>`;
 }
 
 const dueSoon = (t) => !!t.due && days(t.due) >= 0 && days(t.due) < 7;
 function loadView() {
+  const tm = teamIndex(),
+    lm = loadIndex(),
+    un = lm.get('')?.tasks || [];
   if (!members().length)
     return `<section class="panel pad">${empty('担当候補を登録しましょう', '職員名と負荷の目安を登録すると、ここから担当の内訳を確認できます。', 'users')}
  <div class="flex wrap center">${btn('startStaff', '職員を追加', 'btn primary', 'plus')}${db.team.length ? btn('team', '候補に戻す', 'btn outline') : ''}</div>
- ${assigned('').length ? '<div class="part"><h3>未割当</h3>' + assigned('').map(staffTask).join('') + '</div>' : ''}</section>`;
-  if (!person(staff) || person(staff).archived) staff = sortedTeam()[0].id;
-  const sel = person(staff),
-    ls = assigned(staff).sort(deadline),
-    un = assigned('');
+ ${un.length ? '<div class="part"><h3>未割当</h3>' + un.map(staffTask).join('') + '</div>' : ''}</section>`;
+  const ordered = sortedTeam(lm);
+  if (!person(staff, tm) || person(staff, tm).archived) staff = ordered[0].id;
+  const sel = person(staff, tm),
+    ls = (lm.get(staff)?.tasks || []).slice().sort(deadline);
   return `<div class="tools"><p class="sub">未完了案件の重さを合計します。軽 1点、中 2点、重 3点。目安点は職員ごとに変更できます。</p><div class="flex wrap">${btn('team', '職員の管理', 'btn outline sm', 'settings')}${btn('startStaff', '職員を追加', 'btn tonal sm', 'plus')}</div></div>
-      <div class="stafflayout"><section class="panel" style="padding:10px">${sortedTeam()
+      <div class="stafflayout"><section class="panel" style="padding:10px">${ordered
         .map((u) => {
-          const n = score(u.id),
+          const st = lm.get(u.id),
+            n = st?.score || 0,
             c = u.cap,
-            a = assigned(u.id);
-          return `<button class="member ${rank(n, c)} ${staff === u.id ? 'on' : ''}" ${cmd('staff', u.id)} aria-pressed="${staff === u.id}"><span class="between"><span class="grow flex">${who(u.id)}${loadTag(n, c)}</span>${points(n, c)}</span>${meter(n, c)}<span class="between"><small>担当 ${a.length}件　作業中 ${a.filter((t) => t.state === 'work').length}件</small><small>今日から7日間の期限 ${a.filter(dueSoon).length}件</small></span></button>`;
+            a = st?.tasks || [],
+            work = st?.work || 0;
+          return `<button class="member ${rank(n, c)} ${staff === u.id ? 'on' : ''}" ${cmd('staff', u.id)} aria-pressed="${staff === u.id}"><span class="between"><span class="grow flex">${who(u.id, tm)}${loadTag(n, c)}</span>${points(n, c)}</span>${meter(n, c)}<span class="between"><small>担当 ${a.length}件　作業中 ${work}件</small><small>今日から7日間の期限 ${a.filter(dueSoon).length}件</small></span></button>`;
         })
         .join(
           '',
         )}<div class="strip" style="margin:8px">目安の8割から「注意」、目安以上は「高め」です。回答や決裁を待つ案件も含めて、割り振りの参考にしてください。</div></section>
-      <div class="stack"><section class="panel pad"><div class="between wrap"><h2 class="flex">${av(staff)}${esc(sel.name)}<span class="sub">${ls.length}件</span></h2>${btn('newfor', 'この人に依頼', 'btn tonal sm', 'plus', staff)}</div>
+      <div class="stack"><section class="panel pad"><div class="between wrap"><h2 class="flex">${av(staff, tm)}${esc(sel.name)}<span class="sub">${ls.length}件</span></h2>${btn('newfor', 'この人に依頼', 'btn tonal sm', 'plus', staff)}</div>
       <div class="chips" style="margin:16px 0 20px">${['work', 'me', 'wait'].map((k) => tag(roles[k] + ' ' + ls.filter((t) => t.state === k).length + '件', k === 'work' ? 'green' : k === 'me' ? '' : 'purple')).join('')}</div>${ls.map(staffTask).join('') || empty('担当案件はありません')}</section>${un.length ? `<section class="panel pad"><h3 style="margin-bottom:15px">未割当　${un.length}件</h3>${un.map(staffTask).join('')}</section>` : ''}</div></div>`;
 }
 function staffTask(t) {
@@ -4104,7 +4145,7 @@ function dateBar(which, cur, follow = false) {
 function setupCheck(cur, asLog = false) {
   return `<div id="checkArea" class="group"><div class="label">次回確認日 <small id="autoCheck"></small></div>${asLog ? dateBar('check', cur, true) : date('check', cur, 'aria-label="次回確認日"')}<div class="datehints" id="hint"></div></div>`;
 }
-function editTask(id = '', prefill = '', adding = false) {
+function editTask(id = '', prefill = '', adding = false, back = undefined) {
   const t = task(id),
     isEdit = !!t;
   if (t?.state === 'done') return;
@@ -4126,7 +4167,7 @@ function editTask(id = '', prefill = '', adding = false) {
  <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
  <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}</div>
  <details ${isEdit ? 'open' : ''} id="more"><summary>依頼日・種別・ボールの所在・メモ</summary><div class="formgrid">
- <div class="fields">${field('依頼日', date('asked', t?.asked || db.day))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
+ <div class="fields">${field('依頼日', date('asked', t?.asked || activeDay()))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
  <div class="fields">${field(
    'ボールの所在',
    optSel(
@@ -4271,7 +4312,7 @@ function editTask(id = '', prefill = '', adding = false) {
     body,
     cancel() + submit(isEdit ? '変更を保存' : '登録する'),
     save,
-    { focus: adding ? 'inlineName' : 'title', back: t ? () => detail(id) : null },
+    { focus: adding ? 'inlineName' : 'title', back: back !== undefined ? back : t ? () => detail(id) : null },
   );
   changeFn = (key, x) => {
     if (key === 'inlineMember') {
@@ -4313,11 +4354,13 @@ function refreshCheck(manual, asLog = false, due = val('due'), state = val('stat
 function moveTask(id, isDetail = false) {
   const t = task(id);
   if (!t || t.state === 'done') return;
-  const choices = sortedTeam()
+  const lm = loadIndex();
+  const choices = sortedTeam(lm)
     .reverse()
     .filter((u) => u.id !== t.owner)
-    .map((u) => [u.id, u.name + '　' + score(u.id) + ' / ' + u.cap + '点']);
-  if (!choices.length) return editTask(id, '', db.team.length < 500);
+    .map((u) => [u.id, u.name + '　' + (lm.get(u.id)?.score || 0) + ' / ' + u.cap + '点']);
+  if (!choices.length)
+    return editTask(id, '', db.team.length < 500, isDetail ? () => detail(id) : null);
   const body =
     headline(t) +
     `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
@@ -4488,7 +4531,14 @@ function reopen(id) {
 }
 function editEvent(id = '', link = '', back = null) {
   const e = eventBy(id);
-  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || db.day), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div>${field('関連案件', optSel('etask', [['', 'なし（課全体の予定）'], ...db.tasks.map((t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title])], e?.task || link))}<p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
+  const linkedId = e?.task || link;
+  const taskOpts = [
+    ['', 'なし（課全体の予定）'],
+    ...db.tasks
+      .filter((t) => t.state !== 'done' || t.id === linkedId)
+      .map((t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title]),
+  ];
+  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || activeDay()), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div>${field('関連案件', optSel('etask', taskOpts, linkedId))}<p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
   dialog(
     e ? '重要日程の詳細・編集' : '重要日程を追加',
     body,
@@ -4773,18 +4823,19 @@ function help() {
 
 function backup(leaveOpen = false) {
   if (demo) return;
+  const day = activeDay();
   const src = URL.createObjectURL(
     new Blob([JSON.stringify(db)], { type: 'application/json;charset=utf-8' }),
   );
   const a = document.createElement('a');
   a.href = src;
-  a.download = 'わりふり帳_' + db.day + '_' + Date.now() + '.json';
+  a.download = 'わりふり帳_' + day + '_' + Date.now() + '.json';
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(src), 15000);
   try {
-    localStorage.setItem('warifuricho:backup:' + ledgerKey, db.day);
+    localStorage.setItem('warifuricho:backup:' + ledgerKey, day);
   } catch {}
   backupDue = false;
   statusNotice();
@@ -4843,6 +4894,7 @@ function resetView() {
   staff = members()[0]?.id || '';
   mode = 'list';
   filter = initFilters();
+  listLimit = LIST_PAGE;
   evSet = 'open';
   evKind = '';
   window.scrollTo(0, 0);
@@ -4885,6 +4937,7 @@ function dispatch(a, id, el) {
   switch (a) {
     case 'nav':
       if (id === 'load') staff = sortedTeam()[0]?.id || '';
+      if (id === 'list') listLimit = LIST_PAGE;
       go(id);
       break;
     case 'metric':
@@ -4968,15 +5021,22 @@ function dispatch(a, id, el) {
       filter.set = id;
       filter.time = '';
       filter.state = '';
+      listLimit = LIST_PAGE;
       draw();
       break;
     case 'mode':
       mode = id;
+      listLimit = LIST_PAGE;
       draw();
       break;
     case 'clear':
       filter = initFilters();
+      listLimit = LIST_PAGE;
       draw();
+      break;
+    case 'morecases':
+      listLimit += LIST_PAGE;
+      cases();
       break;
     case 'evset':
       evSet = id;
@@ -5091,12 +5151,14 @@ document.addEventListener('change', (e) => {
   }
   if (['fstate', 'ftime', 'fowner'].includes(k)) {
     filter[k.slice(1)] = x;
+    listLimit = LIST_PAGE;
     cases();
   }
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'query') {
     filter.query = e.target.value;
+    listLimit = LIST_PAGE;
     cases();
   }
   if (modal.open && $('error')) {

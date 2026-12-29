@@ -134,7 +134,7 @@ function dateBar(which, cur, follow = false) {
 function setupCheck(cur, asLog = false) {
   return `<div id="checkArea" class="group"><div class="label">次回確認日 <small id="autoCheck"></small></div>${asLog ? dateBar('check', cur, true) : date('check', cur, 'aria-label="次回確認日"')}<div class="datehints" id="hint"></div></div>`;
 }
-function editTask(id = '', prefill = '', adding = false) {
+function editTask(id = '', prefill = '', adding = false, back = undefined) {
   const t = task(id),
     isEdit = !!t;
   if (t?.state === 'done') return;
@@ -156,7 +156,7 @@ function editTask(id = '', prefill = '', adding = false) {
  <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
  <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}</div>
  <details ${isEdit ? 'open' : ''} id="more"><summary>依頼日・種別・ボールの所在・メモ</summary><div class="formgrid">
- <div class="fields">${field('依頼日', date('asked', t?.asked || db.day))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
+ <div class="fields">${field('依頼日', date('asked', t?.asked || activeDay()))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
  <div class="fields">${field(
    'ボールの所在',
    optSel(
@@ -301,7 +301,7 @@ function editTask(id = '', prefill = '', adding = false) {
     body,
     cancel() + submit(isEdit ? '変更を保存' : '登録する'),
     save,
-    { focus: adding ? 'inlineName' : 'title', back: t ? () => detail(id) : null },
+    { focus: adding ? 'inlineName' : 'title', back: back !== undefined ? back : t ? () => detail(id) : null },
   );
   changeFn = (key, x) => {
     if (key === 'inlineMember') {
@@ -343,11 +343,13 @@ function refreshCheck(manual, asLog = false, due = val('due'), state = val('stat
 function moveTask(id, isDetail = false) {
   const t = task(id);
   if (!t || t.state === 'done') return;
-  const choices = sortedTeam()
+  const lm = loadIndex();
+  const choices = sortedTeam(lm)
     .reverse()
     .filter((u) => u.id !== t.owner)
-    .map((u) => [u.id, u.name + '　' + score(u.id) + ' / ' + u.cap + '点']);
-  if (!choices.length) return editTask(id, '', db.team.length < 500);
+    .map((u) => [u.id, u.name + '　' + (lm.get(u.id)?.score || 0) + ' / ' + u.cap + '点']);
+  if (!choices.length)
+    return editTask(id, '', db.team.length < 500, isDetail ? () => detail(id) : null);
   const body =
     headline(t) +
     `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
@@ -518,7 +520,14 @@ function reopen(id) {
 }
 function editEvent(id = '', link = '', back = null) {
   const e = eventBy(id);
-  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || db.day), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div>${field('関連案件', optSel('etask', [['', 'なし（課全体の予定）'], ...db.tasks.map((t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title])], e?.task || link))}<p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
+  const linkedId = e?.task || link;
+  const taskOpts = [
+    ['', 'なし（課全体の予定）'],
+    ...db.tasks
+      .filter((t) => t.state !== 'done' || t.id === linkedId)
+      .map((t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title]),
+  ];
+  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || activeDay()), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div>${field('関連案件', optSel('etask', taskOpts, linkedId))}<p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
   dialog(
     e ? '重要日程の詳細・編集' : '重要日程を追加',
     body,
