@@ -322,11 +322,31 @@ function eventView() {
           '</section>'
       }</div>`;
 }
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || el === document.body || modal.open) return null;
+  if (el.id) return { type: 'id', id: el.id };
+  if (el.dataset?.do) return { type: 'cmd', action: el.dataset.do, id: el.dataset.id || '' };
+  return null;
+}
+function restoreFocus(saved) {
+  if (!saved || modal.open) return;
+  let target = null;
+  if (saved.type === 'id') target = $(saved.id);
+  else if (saved.type === 'cmd')
+    target = [...document.querySelectorAll('[data-do]')].find(
+      (el) => el.dataset.do === saved.action && (el.dataset.id || '') === saved.id,
+    );
+  if (!target) target = document.querySelector('[data-do="nav"][aria-current="page"]');
+  target?.focus({ preventScroll: true });
+}
 function draw() {
+  const savedFocus = captureFocus();
   if (filter.owner && filter.owner !== 'none' && !teamOptions().some(([id]) => id === filter.owner))
     filter.owner = '';
   render();
   if (page === 'list') cases();
+  restoreFocus(savedFocus);
 }
 function go(k, reset = true) {
   if (reset) {

@@ -38,6 +38,12 @@ const shortDate = (d) => (d ? md(d) + '（' + dow(d) + '）' : '未定');
 function fullDate(d) {
   return d ? `${d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日（${dow(d)}）` : '未定';
 }
+function histDate(d, baseYear, withDow = false, forceYear = false) {
+  if (!d) return '未定';
+  const y = d.slice(0, 4);
+  const body = (forceYear || (baseYear && y !== baseYear) ? y + '/' : '') + md(d);
+  return withDow ? body + '（' + dow(d) + '）' : body;
+}
 function suggest(due, after = false, base = db.day) {
   if (!validDate(due)) due = '';
   let n = due && !after ? Math.max(1, Math.ceil(days(due, base) / 2)) : 1,

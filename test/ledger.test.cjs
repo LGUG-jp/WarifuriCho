@@ -93,8 +93,10 @@ async function start(t, idb = new IDBFactory(), nowFn = null) {
   await until(() => find('main h1') || errors.length, '初期表示が完了しません');
   assert.deepEqual(errors, []);
   const download = async () => {
+    exported = null;
     click('settings');
     click('export');
+    await idle();
     assert.ok(exported);
     const reader = new w.FileReader();
     const ready = new Promise((resolve, reject) => {
@@ -273,6 +275,7 @@ test('空の台帳の復元・キャンセル・壊れたファイルの拒否�
   assert.match(x.view(), /復元前/);
   await x.file(raw);
   x.click('prebackup');
+  await x.idle();
   x.click('restore');
   await x.idle();
   const y = await start(t, x.idb);
@@ -873,6 +876,7 @@ test('日またぎ後に設定モーダルからのバックアップ日付と�
   x.click('settings');
   now = Date.parse('2026-06-16T15:05:00Z');
   x.click('export');
+  await x.idle();
   assert.match(x.lastDownload(), /^わりふり帳_2026-06-17_/);
   assert.equal(x.w.localStorage.getItem('warifuricho:backup:/work/'), '2026-06-17');
 
@@ -895,4 +899,233 @@ test('日またぎ後に設定モーダルからのバックアップ日付と�
   now3 = Date.parse('2026-06-16T15:05:00Z');
   z.doc.body.dispatchEvent(new z.w.KeyboardEvent('keydown', { key: 'n', bubbles: true }));
   assert.equal(z.byId('asked').value, '2026-06-17');
+});
+
+test('古いタブからのバックアップは世代不一致を検知して拒否し、バックアップ日も更新しない', async (t) => {
+  const idb = new IDBFactory();
+  const a = await start(t, idb, () => Date.parse('2026-06-16T03:00:00Z'));
+  const b = await start(t, idb, () => Date.parse('2026-06-16T03:00:00Z'));
+  a.click('new');
+  a.fill('title', '先に確定した架空案件');
+  await a.submit();
+
+  // タブBは再読み込みせずバックアップを実行 → 拒否される
+  b.click('settings');
+  b.click('export');
+  await b.idle();
+  assert.equal(b.lastDownload(), '');
+  assert.match(b.byId('error').textContent, /別のタブで台帳が更新されています/);
+  assert.equal(b.w.localStorage.getItem('warifuricho:backup:/work/'), null);
+});
+
+test('重要日程の削除確認をキャンセルしても編集中の4項目・完了案件展開・dirty・戻り先を保持する', async (t) => {
+  const x = await start(t, new IDBFactory(), () => Date.parse('2026-06-16T03:00:00Z'));
+  x.click('startStaff');
+  x.fill('memberName0', '佐藤 健');
+  await x.submit();
+  x.click('nav', 'load');
+  x.click('newfor');
+  x.fill('title', '進行中案件A');
+  await x.submit();
+  x.click('new');
+  x.fill('title', '完了させる案件B');
+  x.required('dialog [data-do="pickowner"]:not([data-id=""])').click();
+  await x.submit();
+  // 案件Bを完了にする
+  x.click('nav', 'list');
+  const rows = [...x.doc.querySelectorAll('#records .colrow:not(.legend)')];
+  rows.find((r) => r.textContent.includes('完了させる案件B')).click();
+  x.click('log');
+  x.click('newstate', 'done');
+  await x.submit();
+
+  // 進行中案件Aの詳細から重要日程を追加
+  x.click('nav', 'list');
+  x.required('#records .colrow:not(.legend)').click();
+  x.click('addevent');
+  x.fill('etitle', '元の重要日程');
+  x.fill('edate', '2026-06-20');
+  await x.submit();
+
+  // 案件詳細から日程を開き、4項目を変更＋完了案件を展開して、削除→キャンセル
+  x.click('detail');
+  x.click('event');
+  x.click('showDoneTasks');
+  x.fill('etitle', '編集後の日程名');
+  x.fill('edate', '2026-06-30');
+  x.fill('ekind', 'その他');
+  x.fill('etask', '');
+  assert.equal(x.byId('dialog').dataset.dirty, 'yes');
+  x.click('deleteevent');
+  x.click('back');
+
+  assert.equal(x.byId('etitle').value, '編集後の日程名');
+  assert.equal(x.byId('edate').value, '2026-06-30');
+  assert.equal(x.byId('ekind').value, 'その他');
+  assert.equal(x.byId('etask').value, '');
+  assert.equal(x.find('[data-do="showDoneTasks"]'), null);
+  assert.equal(x.byId('dialog').dataset.dirty, 'yes');
+  // 次のキャンセルで元の案件詳細へ戻る
+  x.click('back');
+  assert.ok(x.find('dialog.sheet[open]'));
+});
+
+test('復元用JSONを続けて選択しても最新の選択だけが有効になり、古い遅延結果や失敗を無視する', async (t) => {
+  const x = await start(t);
+  const makeJson = (office) =>
+    JSON.stringify({ v: 2, day: '2026-06-16', profile: { office, label: '' }, team: [], tasks: [], events: [] });
+  const selectDeferred = (name, size = 100) => {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    const f = x.byId('importFile');
+    Object.defineProperty(f, 'files', {
+      configurable: true,
+      value: [{ name, size, text: () => promise }],
+    });
+    f.dispatchEvent(new x.w.Event('change', { bubbles: true }));
+    return { resolve, reject };
+  };
+
+  // パターン1: A→Bの順で選択し、Aが先・Bが後に完了してもBだけがプレビュー・復元される
+  x.click('settings');
+  const a = selectDeferred('a.json');
+  const b = selectDeferred('b.json');
+  a.resolve(makeJson('古いファイルA課'));
+  await tick();
+  assert.doesNotMatch(x.byId('dialog').textContent, /古いファイルA課/);
+  b.resolve(makeJson('最新ファイルB課'));
+  await tick();
+  assert.match(x.byId('dialog').textContent, /最新ファイルB課/);
+
+  // パターン2: キャンセルして設定へ戻り、C→D選択→D成功・C失敗でもDが維持される
+  x.click('back');
+  const c = selectDeferred('c.json');
+  const d = selectDeferred('d.json');
+  d.resolve(makeJson('最新ファイルD課'));
+  await tick();
+  assert.match(x.byId('dialog').textContent, /最新ファイルD課/);
+  c.reject(new Error('read error'));
+  await tick();
+  assert.match(x.byId('dialog').textContent, /最新ファイルD課/);
+  assert.equal(x.byId('error').hidden, true);
+
+  // パターン3: 読み込み中にダイアログを閉じると遅延完了しても画面を変更しない
+  x.click('back');
+  const e = selectDeferred('e.json');
+  x.click('close');
+  e.resolve(makeJson('閉じた後のE課'));
+  await tick();
+  assert.equal(x.find('dialog[open]'), null);
+});
+
+test('7名以上の担当者セレクト変更やナビ・絞り込み再描画でもフォーカスがBODYに落ちない', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  for (let i = 0; i < 7; i++) {
+    if (i) x.click('addmember');
+    x.fill('memberName' + i, '職員 ' + (i + 1));
+  }
+  await x.submit();
+
+  // 7名以上の依頼登録で #pickperson を変更してもフォーカスが維持される
+  x.click('new');
+  const sel = x.byId('pickperson');
+  sel.focus();
+  assert.equal(x.doc.activeElement, sel);
+  x.fill('pickperson', sel.options[1].value);
+  assert.equal(x.doc.activeElement, x.byId('pickperson'));
+  assert.equal(x.doc.activeElement.isConnected, true);
+  x.click('close');
+
+  // ナビボタンにフォーカスして画面遷移してもフォーカスが維持される
+  const listNav = x.required('[data-do="nav"][data-id="list"]');
+  listNav.focus();
+  listNav.click();
+  assert.equal(x.doc.activeElement, x.required('[data-do="nav"][data-id="list"]'));
+
+  // 絞り込みチップにフォーカスして再描画してもフォーカスが維持される
+  const doneChip = x.required('[data-do="set"][data-id="done"]');
+  doneChip.focus();
+  doneChip.click();
+  assert.equal(x.doc.activeElement, x.required('[data-do="set"][data-id="done"]'));
+});
+
+test('年をまたぐ期限変更と次回確認日は対応履歴に年を含めて記録される', async (t) => {
+  const x = await start(t, new IDBFactory(), () => Date.parse('2026-12-29T03:00:00Z'));
+  x.click('startStaff');
+  x.fill('memberName0', '高橋 一郎');
+  await x.submit();
+
+  x.click('new');
+  x.fill('title', '複数年の計画案件');
+  x.fill('due', '2027-12-29');
+  await x.submit();
+
+  // 2027-12-29 -> 2028-12-29
+  x.click('detail');
+  x.click('edit');
+  x.fill('due', '2028-12-29');
+  await x.submit();
+  x.click('detail');
+  assert.match(x.byId('dialog').textContent, /最終期限　2027\/12\/29 → 2028\/12\/29/);
+
+  // 2028-12-29 -> 未定 -> 2027-12-29 + 担当者割当で年またぎ次回確認日
+  x.click('edit');
+  x.fill('due', '');
+  await x.submit();
+  x.click('detail');
+  assert.match(x.byId('dialog').textContent, /最終期限　2028\/12\/29 → 未定/);
+
+  x.click('edit');
+  x.fill('due', '2027-12-29');
+  const staffBtn = x.required('dialog [data-do="pickowner"]:not([data-id=""])');
+  staffBtn.click();
+  x.fill('check', '2027-01-04');
+  await x.submit();
+  x.click('detail');
+  assert.match(x.byId('dialog').textContent, /最終期限　未定 → 2027\/12\/29/);
+  assert.match(x.byId('dialog').textContent, /次回確認　2027\/1\/4（月）/);
+});
+
+test('日またぎ中に開いた進捗記録の自動提案は確定前に新基準で更新通知され、手動指定は保持される', async (t) => {
+  let now = Date.parse('2026-06-16T14:59:00Z'); // JST 2026-06-16 (火) 23:59
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('startStaff');
+  x.fill('memberName0', '中村 花子');
+  await x.submit();
+
+  x.click('nav', 'load');
+  x.click('newfor');
+  x.fill('title', '日またぎ自動提案案件');
+  await x.submit();
+
+  // 6/16 23:59 に進捗記録を開く（自動提案は 6/17）
+  x.click('detail');
+  x.click('log');
+  assert.equal(x.byId('check').value, '2026-06-17');
+
+  // 入力に触れず 6/17 00:01 JST になって「記録する」を押す → 確定前に 6/18 へ更新通知
+  now = Date.parse('2026-06-16T15:01:00Z');
+  x.required('dialog [type=submit]').click();
+  assert.equal(x.byId('check').value, '2026-06-18');
+  assert.match(x.byId('error').textContent, /日付が変わったため/);
+  assert.ok(x.find('dialog[open]'));
+
+  // 確認後にもう一度押すと確定され、今日の声かけ対象（0件）に残らない
+  await x.submit();
+  x.click('nav', 'home');
+  assert.match(x.required('.metric.ask').textContent, /0件/);
+
+  // 手動指定していた場合は日またぎ後も上書きせずそのまま保存される
+  x.click('nav', 'list');
+  x.required('#records .colrow:not(.legend)').click();
+  x.click('log');
+  x.fill('check', '2026-06-22');
+  now = Date.parse('2026-06-17T15:01:00Z'); // JST 2026-06-18 00:01
+  await x.submit();
+  x.click('detail');
+  assert.match(x.byId('dialog').textContent, /2026年6月22日/);
 });

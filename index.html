@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-YyJG71jWd99dSw2eLXEe/AzUiHFjNJwZg3MvJ+y/f3c='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-meWQ6Mwixrh5YuJswUxCjBWUZgLlqI7UYsAhLxr8fAA='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -3055,6 +3055,12 @@ const shortDate = (d) => (d ? md(d) + '（' + dow(d) + '）' : '未定');
 function fullDate(d) {
   return d ? `${d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日（${dow(d)}）` : '未定';
 }
+function histDate(d, baseYear, withDow = false, forceYear = false) {
+  if (!d) return '未定';
+  const y = d.slice(0, 4);
+  const body = (forceYear || (baseYear && y !== baseYear) ? y + '/' : '') + md(d);
+  return withDow ? body + '（' + dow(d) + '）' : body;
+}
 function suggest(due, after = false, base = db.day) {
   if (!validDate(due)) due = '';
   let n = due && !after ? Math.max(1, Math.ceil(days(due, base) / 2)) : 1,
@@ -3989,11 +3995,31 @@ function eventView() {
           '</section>'
       }</div>`;
 }
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || el === document.body || modal.open) return null;
+  if (el.id) return { type: 'id', id: el.id };
+  if (el.dataset?.do) return { type: 'cmd', action: el.dataset.do, id: el.dataset.id || '' };
+  return null;
+}
+function restoreFocus(saved) {
+  if (!saved || modal.open) return;
+  let target = null;
+  if (saved.type === 'id') target = $(saved.id);
+  else if (saved.type === 'cmd')
+    target = [...document.querySelectorAll('[data-do]')].find(
+      (el) => el.dataset.do === saved.action && (el.dataset.id || '') === saved.id,
+    );
+  if (!target) target = document.querySelector('[data-do="nav"][aria-current="page"]');
+  target?.focus({ preventScroll: true });
+}
 function draw() {
+  const savedFocus = captureFocus();
   if (filter.owner && filter.owner !== 'none' && !teamOptions().some(([id]) => id === filter.owner))
     filter.owner = '';
   render();
   if (page === 'list') cases();
+  restoreFocus(savedFocus);
 }
 function go(k, reset = true) {
   if (reset) {
@@ -4031,6 +4057,7 @@ function flash(message, undo = false, viewId = '') {
   );
 }
 function closeDialog() {
+  importSeq++;
   backView = null;
   submitFn = null;
   changeFn = null;
@@ -4044,6 +4071,7 @@ function error(message, id) {
   if (id && $(id)) $(id).focus();
 }
 function dialog(title, body, foot = '', done = null, opts = {}) {
+  if (!opts.keepImport) importSeq++;
   const already = modal.open;
   modal.dataset.dirty = 'no';
   if (!already) returnFocus = document.activeElement;
@@ -4192,7 +4220,11 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         .join(
           '',
         )}<button type="button" class="${!owner ? 'on' : ''}" ${cmd('pickowner')} aria-pressed="${!owner}">${icon('user', 18)}未割当</button></div>`;
-    } else $('pickers').innerHTML = optSel('pickperson', ownerOpts(), owner, '担当者');
+    } else {
+      const sel = $('pickperson');
+      if (sel) sel.innerHTML = opt(ownerOpts(), owner);
+      else $('pickers').innerHTML = optSel('pickperson', ownerOpts(), owner, '担当者');
+    }
     $('weightpick').innerHTML = seg(
       'weight',
       [
@@ -4255,6 +4287,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         history: t ? t.history.slice() : [],
       };
     const day = activeDay();
+    if (staleAutoCheck(manual, false, now.due, state)) return;
     const err = problem(now, day);
     if (err) {
       if (!now.asked || now.asked > day || (state === 'wait' && !now.other)) $('more').open = true;
@@ -4271,17 +4304,24 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
                 : 'due',
       );
     }
+    const yr = day.slice(0, 4);
     const changes = [];
     if (!t) changes.push(ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録');
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
-    if (t && now.due !== t.due) changes.push('最終期限　' + md(t.due) + ' → ' + md(now.due));
-    if (t && now.asked !== t.asked) changes.push('依頼日を' + md(now.asked) + 'に変更');
+    if (t && now.due !== t.due) {
+      const fy =
+        (t.due && t.due.slice(0, 4) !== yr) ||
+        (now.due && now.due.slice(0, 4) !== yr) ||
+        (t.due && now.due && t.due.slice(0, 4) !== now.due.slice(0, 4));
+      changes.push('最終期限　' + histDate(t.due, yr, false, fy) + ' → ' + histDate(now.due, yr, false, fy));
+    }
+    if (t && now.asked !== t.asked) changes.push('依頼日を' + histDate(now.asked, yr) + 'に変更');
     if (t && t.title !== now.title) changes.push('件名を「' + now.title + '」に変更');
     if (t && (t.note !== now.note || t.kind !== now.kind)) changes.push('依頼内容を編集');
     if ((!t && state !== 'work' && ownerAtSave) || (t && (t.state !== state || t.other !== now.other)))
       changes.push((now.other ? now.other + 'の' : '') + roles[state] + 'に変更');
-    if (now.check && t?.check !== now.check) changes.push('次回確認　' + shortDate(now.check));
+    if (now.check && t?.check !== now.check) changes.push('次回確認　' + histDate(now.check, yr, true));
     if (!changes.length) return closeDialog();
     now.history.push({ date: day, text: changes.join('　／　'), memo: '' });
     commit(
@@ -4331,6 +4371,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       refresh();
       if (['pickowner', 'weight'].includes(key))
         modal.querySelector('[data-do="' + key + '"][data-id="' + x + '"]')?.focus({ preventScroll: true });
+      if (key === 'pickperson') $('pickperson')?.focus({ preventScroll: true });
     }
     if (['due', 'check', 'auto'].includes(key)) refreshCheck(manual);
   };
@@ -4339,7 +4380,10 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
 function refreshCheck(manual, asLog = false, due = val('due'), state = val('state')) {
   const base = activeDay();
   $('checkArea').hidden = !needs(state);
-  if (!manual) $('check').value = suggest(due, asLog, base);
+  if (!manual) {
+    $('check').value = suggest(due, asLog, base);
+    $('checkArea').dataset.suggestDay = base;
+  }
   $('autoCheck').textContent = manual ? '手動指定' : '自動提案';
   $('hint').innerHTML = manual
     ? btn('auto', '自動提案に戻す', '')
@@ -4350,6 +4394,22 @@ function refreshCheck(manual, asLog = false, due = val('due'), state = val('stat
         : due
           ? '期限までの中間日が目安です。'
           : '期限未定のため翌平日を提案。';
+}
+function staleAutoCheck(manual, asLog, due, state) {
+  if (manual || !needs(state)) return false;
+  const base = activeDay();
+  if ($('checkArea')?.dataset.suggestDay === base) return false;
+  const prev = val('check');
+  refreshCheck(false, asLog, due, state);
+  const next = val('check');
+  if (next === prev) return false;
+  error(
+    '日付が変わったため、次回確認日の自動提案を ' +
+      histDate(next, base.slice(0, 4), true) +
+      ' に更新しました。内容を確認してもう一度押してください。',
+    'check',
+  );
+  return true;
 }
 
 function moveTask(id, isDetail = false) {
@@ -4374,6 +4434,7 @@ function moveTask(id, isDetail = false) {
       if (!person(dest)) return error('新しい担当者を選んでください。', 'dest');
       const now = { ...t, owner: dest };
       if (!t.owner) {
+        if (staleAutoCheck(manual, false, t.due, 'work')) return;
         now.state = 'work';
         now.check = val('check');
       }
@@ -4385,7 +4446,7 @@ function moveTask(id, isDetail = false) {
         nameOf(t.owner) +
         ' → ' +
         nameOf(dest) +
-        (t.owner ? '' : '　次回確認 ' + shortDate(now.check));
+        (t.owner ? '' : '　次回確認 ' + histDate(now.check, day.slice(0, 4), true));
       commit(
         () => {
           Object.assign(task(id), now, { history: [...t.history, { date: day, text, memo: '' }] });
@@ -4446,6 +4507,7 @@ function logTask(id, isDetail = false) {
     cancel() + submit('記録する'),
     () => {
       const day = activeDay();
+      if (staleAutoCheck(manual, true, t.due, s)) return;
       const next = {
         ...t,
         state: s,
@@ -4461,7 +4523,7 @@ function logTask(id, isDetail = false) {
           '　／　' +
           (next.other ? next.other + 'の' : '') +
           roles[s] +
-          (next.check ? '　／　次回 ' + shortDate(next.check) : '');
+          (next.check ? '　／　次回 ' + histDate(next.check, day.slice(0, 4), true) : '');
       commit(
         () => {
           Object.assign(task(id), next, { history: [...t.history, { date: day, text: desc, memo }] });
@@ -4522,7 +4584,11 @@ function reopen(id) {
       t.closed = '';
       t.state = 'work';
       t.check = suggest(t.due, true);
-      t.history.push({ date: db.day, text: '案件を再開　／　次回 ' + shortDate(t.check), memo: '' });
+      t.history.push({
+        date: db.day,
+        text: '案件を再開　／　次回 ' + histDate(t.check, db.day.slice(0, 4), true),
+        memo: '',
+      });
     },
     '担当者作業中に戻しました',
     () => {
@@ -4530,16 +4596,20 @@ function reopen(id) {
     },
   );
 }
-function editEvent(id = '', link = '', back = null) {
+function editEvent(id = '', link = '', back = null, draft = null) {
   const e = eventBy(id);
-  const linkedId = e?.task || link;
+  const curTitle = draft ? draft.title : e?.title || '';
+  const curDate = draft ? draft.date : e?.date || activeDay();
+  const curKind = draft ? draft.kind : e?.kind || '決裁';
+  const linkedId = draft ? draft.task : e?.task || link;
+  const showDone = !!draft?.showDone;
   const formatTaskOpt = (t) => [t.id, (t.state === 'done' ? '［完了］' : '') + t.title];
-  const hiddenDone = db.tasks.filter((t) => t.state === 'done' && t.id !== linkedId).length;
+  const hiddenDone = showDone ? 0 : db.tasks.filter((t) => t.state === 'done' && t.id !== linkedId).length;
   const taskOpts = [
     ['', 'なし（課全体の予定）'],
-    ...db.tasks.filter((t) => t.state !== 'done' || t.id === linkedId).map(formatTaskOpt),
+    ...db.tasks.filter((t) => showDone || t.state !== 'done' || t.id === linkedId).map(formatTaskOpt),
   ];
-  const body = `<div class="formgrid">${field('名称', input('etitle', e?.title, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', e?.date || activeDay()), '必須')}${field('種別', optSel('ekind', ekinds, e?.kind || '決裁'))}</div><div class="group"><div class="label">関連案件${hiddenDone ? btn('showDoneTasks', '完了案件も表示（' + hiddenDone + '件）', 'text') : ''}</div>${optSel('etask', taskOpts, linkedId, '関連案件')}</div><p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
+  const body = `<div class="formgrid">${field('名称', input('etitle', curTitle, '例　市長への事前説明'), '必須')}<div class="fields">${field('日付', date('edate', curDate), '必須')}${field('種別', optSel('ekind', ekinds, curKind))}</div><div class="group"><div class="label">関連案件${hiddenDone ? btn('showDoneTasks', '完了案件も表示（' + hiddenDone + '件）', 'text') : ''}</div>${optSel('etask', taskOpts, linkedId, '関連案件')}</div><p class="sub">案件の最終期限とは別に管理します。日程の確認が済むまで表示されます。</p>${e ? btn('eventdone', e.done ? '未確認に戻す' : '確認済みにする', 'btn tonal', e.done ? 'refresh' : 'check', e.id) : ''}</div>`;
   dialog(
     e ? '重要日程の詳細・編集' : '重要日程を追加',
     body,
@@ -4581,6 +4651,7 @@ function editEvent(id = '', link = '', back = null) {
     },
     { back, focus: id ? null : 'etitle' },
   );
+  if (draft?.dirty) modal.dataset.dirty = 'yes';
   changeFn = (key) => {
     if (key === 'showDoneTasks') {
       const cur = val('etask');
@@ -4764,7 +4835,8 @@ function profileDialog() {
   );
 }
 
-let liveLedger = null;
+let liveLedger = null,
+  importSeq = 0;
 function switchSample(on) {
   if (on === demo || !loaded || busy) return;
   closeDialog();
@@ -4831,26 +4903,77 @@ function help() {
   );
 }
 
-function backup(leaveOpen = false) {
-  if (demo) return;
+async function backup(leaveOpen = false) {
+  if (demo || busy || !loaded) return;
+  const rejectBackup = (msg, isConflict = false) => {
+    if (isConflict) {
+      stale = true;
+      statusNotice();
+    }
+    if (modal.open) error(msg);
+    else
+      dialog(
+        'バックアップを作成できませんでした',
+        '<p class="break">' + esc(msg) + '</p>',
+        (isConflict ? btn('reload', '再読み込み', 'btn primary', 'refresh') : '') +
+          btn('close', '閉じる', 'btn outline'),
+      );
+  };
+  if (stale) {
+    rejectBackup(
+      '別のタブで台帳が更新されています。最新の台帳を保存するため、画面を再読み込みしてからバックアップしてください。',
+      true,
+    );
+    return;
+  }
+  busy = true;
+  document.body.setAttribute('aria-busy', 'true');
+  document.body.classList.add('saving');
+  let payload;
+  try {
+    const record = await getRecord(connection, ledgerKey);
+    if ((record?.revision ?? null) !== revision) {
+      rejectBackup(
+        '別のタブで台帳が更新されています。最新の台帳を保存するため、画面を再読み込みしてからバックアップしてください。',
+        true,
+      );
+      return;
+    }
+    payload = record?.data ?? db;
+  } catch {
+    rejectBackup('保存済みの台帳を確認できませんでした。時間をおいて再度お試しください。');
+    return;
+  } finally {
+    busy = false;
+    document.body.removeAttribute('aria-busy');
+    document.body.classList.remove('saving');
+  }
   const day = activeDay();
-  const src = URL.createObjectURL(
-    new Blob([JSON.stringify(db)], { type: 'application/json;charset=utf-8' }),
-  );
-  const a = document.createElement('a');
-  a.href = src;
-  a.download = 'わりふり帳_' + day + '_' + Date.now() + '.json';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(src), 15000);
+  let src = '';
+  try {
+    src = URL.createObjectURL(
+      new Blob([JSON.stringify(payload)], { type: 'application/json;charset=utf-8' }),
+    );
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = 'わりふり帳_' + day + '_' + Date.now() + '.json';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(src), 15000);
+  } catch {
+    if (src) URL.revokeObjectURL(src);
+    rejectBackup('バックアップファイルを作成できませんでした。ブラウザの設定を確認してください。');
+    return;
+  }
   try {
     localStorage.setItem('warifuricho:backup:' + ledgerKey, day);
   } catch {}
   backupDue = false;
   statusNotice();
   if (leaveOpen) {
-    $('backupHelp').textContent = 'ダウンロード先にJSONが保存されたことを確認してください。';
+    if ($('backupHelp'))
+      $('backupHelp').textContent = 'ダウンロード先にJSONが保存されたことを確認してください。';
   } else {
     closeDialog();
     flash('バックアップの保存先を確認してください');
@@ -4870,7 +4993,7 @@ function restorePreview(candidate) {
  </div>`,
     cancel() + btn('restore', '置き換えて復元', 'btn primary'),
     null,
-    { back: settings },
+    { back: settings, keepImport: true },
   );
   changeFn = (key) => {
     if (key === 'prebackup') backup(true);
@@ -4884,16 +5007,23 @@ $('importFile').addEventListener('change', async (e) => {
   if (!file || demo || busy) return;
   const source = modal.querySelector('[data-do="import"]');
   if (!source) return;
+  const seq = ++importSeq;
+  if ($('error')) $('error').hidden = true;
+  const note = source.querySelector('small');
+  const prevNote = note?.textContent || '';
+  if (note) note.textContent = (file.name ? file.name + ' を' : '') + '読み込み中…';
   try {
     if (file.size > LIMIT) throw Error('24MB以下のファイルを選んでください。');
     const candidate = parseLedger(await file.text());
-    if (modal.open && source.isConnected && !busy && !demo) restorePreview(candidate);
+    if (seq !== importSeq || !modal.open || busy || demo) return;
+    restorePreview(candidate);
   } catch (e) {
-    if (modal.open && source.isConnected)
-      error(
-        (e.name === 'Error' ? e.message : 'バックアップを読み取れません。') +
-          ' 現在の台帳は変更していません。',
-      );
+    if (seq !== importSeq || !modal.open || demo) return;
+    if (note && source.isConnected) note.textContent = prevNote;
+    error(
+      (e.name === 'Error' ? e.message : 'バックアップを読み取れません。') +
+        ' 現在の台帳は変更していません。',
+    );
   }
 });
 
@@ -5080,12 +5210,20 @@ function dispatch(a, id, el) {
       const targetEvent = eventBy(id);
       if (!targetEvent) break;
       const prevBack = backView;
+      const draft = {
+        title: val('etitle'),
+        date: val('edate'),
+        kind: val('ekind'),
+        task: val('etask'),
+        showDone: !modal.querySelector('[data-do="showDoneTasks"]'),
+        dirty: modal.dataset.dirty === 'yes',
+      };
       confirmation(
         '重要日程を削除しますか？',
         '「' + targetEvent.title + '」を削除します。関連案件は残ります。',
         '削除する',
         () => commit(() => (db.events = db.events.filter((e) => e.id !== id)), '重要日程を削除しました'),
-        () => editEvent(id, '', prevBack),
+        () => editEvent(id, '', prevBack, draft),
         true,
       );
       break;
