@@ -28,7 +28,8 @@ function teamDialog(back = null, addNew = false) {
   const read = () =>
     users.forEach((u, i) => {
       u.name = val('memberName' + i);
-      u.cap = Number(val('memberCap' + i));
+      const raw = val('memberCap' + i);
+      u.cap = raw === '' ? '' : Number(raw);
     });
   if ((addNew || !users.length) && users.length < 500) users.push(newMember());
 

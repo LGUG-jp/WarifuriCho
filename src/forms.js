@@ -140,7 +140,8 @@ function editTask(id = '', prefill = '', adding = false) {
   if (t?.state === 'done') return;
   let owner = t ? t.owner : prefill,
     w = t?.w || 2,
-    manual = !!t?.check;
+    manual = !!t?.check,
+    lastState = t?.state && t.state !== 'none' ? t.state : 'work';
   const candidate = newMember();
   const surname = (u) => u.name.split(/[\s　]/)[0];
   const shortName = (u) =>
@@ -196,6 +197,8 @@ function editTask(id = '', prefill = '', adding = false) {
       inlineButton.innerHTML = adding ? '登録済みの職員から選ぶ' : icon('plus', 18) + '職員を追加';
     $('state').disabled = !owner && !adding;
     if (!owner && !adding) {
+      const curState = val('state');
+      if (curState && curState !== 'none') lastState = curState;
       $('state').innerHTML = opt([['none', '未割当']], 'none');
     } else if (val('state') === 'none')
       $('state').innerHTML = opt(
@@ -204,7 +207,7 @@ function editTask(id = '', prefill = '', adding = false) {
           ['me', roles.me],
           ['wait', roles.wait],
         ],
-        'work',
+        lastState,
       );
     $('otherArea').hidden = val('state') !== 'wait';
     $('forecast').innerHTML = adding
@@ -239,14 +242,15 @@ function editTask(id = '', prefill = '', adding = false) {
         closed: '',
         history: t ? t.history.slice() : [],
       };
-    const err = problem(now, db.day);
+    const day = activeDay();
+    const err = problem(now, day);
     if (err) {
-      if (!now.asked || now.asked > db.day || (state === 'wait' && !now.other)) $('more').open = true;
+      if (!now.asked || now.asked > day || (state === 'wait' && !now.other)) $('more').open = true;
       return error(
         err,
         !now.title
           ? 'title'
-          : !now.asked || now.asked > db.day
+          : !now.asked || now.asked > day
             ? 'asked'
             : state === 'wait' && !now.other
               ? 'other'
@@ -267,7 +271,7 @@ function editTask(id = '', prefill = '', adding = false) {
       changes.push((now.other ? now.other + 'の' : '') + roles[state] + 'に変更');
     if (now.check && t?.check !== now.check) changes.push('次回確認　' + shortDate(now.check));
     if (!changes.length) return closeDialog();
-    now.history.push({ date: db.day, text: changes.join('　／　'), memo: '' });
+    now.history.push({ date: day, text: changes.join('　／　'), memo: '' });
     commit(
       () => {
         if (adding) db.team.push(candidate);
@@ -308,6 +312,7 @@ function editTask(id = '', prefill = '', adding = false) {
     }
     if (key === 'pickowner' || key === 'pickperson') owner = x;
     if (key === 'weight') w = +x;
+    if (key === 'state' && x !== 'none') lastState = x;
     if (key === 'check') manual = true;
     if (key === 'auto') manual = false;
     if (['pickowner', 'pickperson', 'weight', 'state'].includes(key)) {
@@ -320,12 +325,13 @@ function editTask(id = '', prefill = '', adding = false) {
   refresh();
 }
 function refreshCheck(manual, asLog = false, due = val('due'), state = val('state')) {
+  const base = activeDay();
   $('checkArea').hidden = !needs(state);
-  if (!manual) $('check').value = suggest(due, asLog);
+  if (!manual) $('check').value = suggest(due, asLog, base);
   $('autoCheck').textContent = manual ? '手動指定' : '自動提案';
   $('hint').innerHTML = manual
     ? btn('auto', '自動提案に戻す', '')
-    : due && due <= db.day
+    : due && due <= base
       ? '期限を迎えているため、本日も表示します。'
       : asLog
         ? '翌平日を目安にしています。'
@@ -344,7 +350,7 @@ function moveTask(id, isDetail = false) {
   if (!choices.length) return editTask(id, '', db.team.length < 500);
   const body =
     headline(t) +
-    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due))}</div>`;
+    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
   dialog(
     t.owner ? '担当を変更' : '担当を割り振る',
     body,
@@ -357,7 +363,8 @@ function moveTask(id, isDetail = false) {
         now.state = 'work';
         now.check = val('check');
       }
-      const err = problem(now, db.day);
+      const day = activeDay();
+      const err = problem(now, day);
       if (err) return error(err, 'check');
       const text =
         '担当変更　' +
@@ -367,7 +374,7 @@ function moveTask(id, isDetail = false) {
         (t.owner ? '' : '　次回確認 ' + shortDate(now.check));
       commit(
         () => {
-          Object.assign(task(id), now, { history: [...t.history, { date: db.day, text, memo: '' }] });
+          Object.assign(task(id), now, { history: [...t.history, { date: day, text, memo: '' }] });
         },
         nameOf(dest) + 'さんに割り振りました',
       );
@@ -424,14 +431,15 @@ function logTask(id, isDetail = false) {
     body,
     cancel() + submit('記録する'),
     () => {
+      const day = activeDay();
       const next = {
         ...t,
         state: s,
         other: s === 'wait' ? val('other') : '',
         check: needs(s) ? val('check') : '',
-        closed: s === 'done' ? db.day : '',
+        closed: s === 'done' ? day : '',
       };
-      const err = problem(next, db.day);
+      const err = problem(next, day);
       if (err) return error(err, s === 'wait' && !next.other ? 'other' : 'check');
       const memo = val('memo'),
         desc =
@@ -442,7 +450,7 @@ function logTask(id, isDetail = false) {
           (next.check ? '　／　次回 ' + shortDate(next.check) : '');
       commit(
         () => {
-          Object.assign(task(id), next, { history: [...t.history, { date: db.day, text: desc, memo }] });
+          Object.assign(task(id), next, { history: [...t.history, { date: day, text: desc, memo }] });
         },
         s === 'done'
           ? '記録して案件を完了しました'
