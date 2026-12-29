@@ -228,7 +228,7 @@ function cases() {
     $('records').innerHTML = `<div class="lanes" style="--n:${lanes.length}">${lanes
       .map((k) => {
         const ls = list.filter((t) => t.state === k);
-        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner)}${when(t)}</span>${t.check ? `<span class="mark">${esc(t.other)}　次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
+        return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner)}${when(t)}</span>${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
       })
       .join('')}</div>`;
     return;

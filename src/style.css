@@ -3,7 +3,7 @@
   --paper: #f5f7fc;
   --ink: #1a2941;
   --sub: #55647b;
-  --muted: #66748b;
+  --muted: #5e6c82;
   --line: #e5eaf2;
   --stroke: #d8e0ed;
   --blue: #215cda;
@@ -1171,14 +1171,18 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #76849a;
+  color: #67758c;
 }
 input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);
-  outline: none !important;
+}
+input:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 .selectwrap select {
   padding-right: 38px;

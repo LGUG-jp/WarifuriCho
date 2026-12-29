@@ -490,3 +490,14 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   const ledger = await x.download();
   assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
 });
+
+test('ボール別表示の作業中カードに先頭全角スペースが入らず、入力要素のfocus-visibleが維持される', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('nav', 'list');
+  x.click('mode', 'board');
+  const mark = x.required('.lane.work .casebtn .mark').textContent;
+  assert.ok(!mark.startsWith('　'), '先頭に不要な全角スペースがあります: ' + mark);
+  assert.match(mark, /^次回確認 /);
+  assert.doesNotMatch(html, /outline:\s*none\s*!important/i);
+});
