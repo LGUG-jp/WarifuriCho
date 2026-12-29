@@ -336,6 +336,7 @@ function refreshCheck(manual, asLog = false, due = val('due'), state = val('stat
 
 function moveTask(id, isDetail = false) {
   const t = task(id);
+  if (!t || t.state === 'done') return;
   const choices = sortedTeam()
     .reverse()
     .filter((u) => u.id !== t.owner)
@@ -387,7 +388,9 @@ function moveTask(id, isDetail = false) {
   if (!t.owner) refreshCheck(false, false, t.due, 'work');
 }
 function logTask(id, isDetail = false) {
-  const t = task(id),
+  const t = task(id);
+  if (!t || t.state === 'done' || t.state === 'none') return;
+  const
     me = t.state === 'me',
     ext = t.state === 'wait';
   let s = me ? 'done' : t.state,
@@ -466,6 +469,7 @@ function logTask(id, isDetail = false) {
 }
 function reopen(id) {
   const t = task(id);
+  if (!t || t.state !== 'done') return;
   if (person(t.owner)?.archived) {
     return confirmation(
       '未割当で再開しますか？',

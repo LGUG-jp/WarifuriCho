@@ -100,7 +100,17 @@ async function start(t, idb = new IDBFactory()) {
     reader.readAsText(exported);
     return ready;
   };
-  return { click, fill, submit, text, view, byId, find, required, doc, idb, idle, file, download };
+  const readExported = async () => {
+    assert.ok(exported);
+    const reader = new w.FileReader();
+    const ready = new Promise((resolve, reject) => {
+      reader.onload = () => resolve(JSON.parse(reader.result));
+      reader.onerror = () => reject(reader.error);
+    });
+    reader.readAsText(exported);
+    return ready;
+  };
+  return { click, fill, submit, text, view, byId, find, required, doc, idb, idle, file, download, readExported };
 }
 
 test('単独HTMLのスクリプトはCSPと一致し、外部読み込みがない', () => {
@@ -489,4 +499,58 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   await x.submit();
   const ledger = await x.download();
   assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
+});
+
+test('起動時の整合性エラー画面から保存済み生データをJSONで退避できる', async (t) => {
+  const idb = new IDBFactory();
+  await new Promise((resolve, reject) => {
+    const req = idb.open('warifuricho-ledger', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('ledgers');
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('ledgers', 'readwrite');
+      tx.objectStore('ledgers').put(
+        {
+          revision: 'rev1',
+          data: {
+            v: 2,
+            day: '2099-01-01',
+            profile: { office: '退避テスト課', label: '' },
+            team: [],
+            tasks: [
+              {
+                id: 't1',
+                title: '未来日付の案件',
+                owner: '',
+                w: 2,
+                state: 'none',
+                due: '',
+                check: '',
+                kind: '一般',
+                note: '',
+                asked: '2099-01-01',
+                other: '',
+                closed: '',
+                history: [{ date: '2099-01-01', text: '未割当で登録', memo: '' }],
+              },
+            ],
+            events: [],
+          },
+        },
+        '/work/',
+      );
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  const x = await start(t, idb);
+  assert.match(x.view(), /台帳を開けませんでした/);
+  x.click('rescue');
+  const rescued = await x.readExported();
+  assert.equal(rescued.profile.office, '退避テスト課');
+  assert.equal(rescued.tasks[0].title, '未来日付の案件');
 });
