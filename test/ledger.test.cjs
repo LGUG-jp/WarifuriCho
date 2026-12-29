@@ -491,13 +491,37 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   assert.equal(ledger.tasks[0].owner, ledger.team[6].id);
 });
 
-test('ボール別表示の作業中カードに先頭全角スペースが入らず、入力要素のfocus-visibleが維持される', async (t) => {
+test('ボール別表示の3条件とfocus-visible肯定検査・コントラスト比4.5以上を満たす', async (t) => {
   const x = await start(t);
   x.click('sample');
   x.click('nav', 'list');
   x.click('mode', 'board');
-  const mark = x.required('.lane.work .casebtn .mark').textContent;
-  assert.ok(!mark.startsWith('　'), '先頭に不要な全角スペースがあります: ' + mark);
-  assert.match(mark, /^次回確認 /);
+  const workMark = x.required('.lane.work .casebtn .mark').textContent;
+  assert.ok(!workMark.startsWith('　'), '先頭に不要な全角スペースがあります: ' + workMark);
+  assert.match(workMark, /^次回確認 /);
+  const waitMark = x.required('.lane.wait .casebtn .mark').textContent;
+  assert.match(waitMark, /^教育総務課　次回確認 /);
+  assert.equal(x.find('.lane.me .casebtn .mark'), null);
+
   assert.doesNotMatch(html, /outline:\s*none\s*!important/i);
+  assert.match(
+    html,
+    /input:focus-visible,[\s\S]*?select:focus-visible,[\s\S]*?textarea:focus-visible[^{]*\{[^}]*outline:\s*3px\s+solid/i,
+  );
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const l1 = Math.max(lum(a), lum(b)),
+      l2 = Math.min(lum(a), lum(b));
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  const paper = html.match(/--paper:\s*(#[0-9a-f]{6})/i)[1];
+  const muted = html.match(/--muted:\s*(#[0-9a-f]{6})/i)[1];
+  const placeholder = html.match(/input::placeholder,[\s\S]*?color:\s*(#[0-9a-f]{6})/i)[1];
+  assert.ok(ratio(muted, paper) >= 4.5, '--muted on --paper が 4.5 未満');
+  assert.ok(ratio(placeholder, '#ffffff') >= 4.5, 'placeholder on #fff が 4.5 未満');
 });
