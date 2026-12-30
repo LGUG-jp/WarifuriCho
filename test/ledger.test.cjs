@@ -1500,3 +1500,39 @@ test('名簿に自分と自分（職員）が併存しても、担当候補が�
   assert.ok(labels.includes('自分') && labels.includes('自分（職員）') && labels.includes('自分（職員2）'));
   assert.deepEqual((await x.download()).team.map((u) => u.name), ['自分', '自分（職員）']);
 });
+
+test('空白を含む旧「自分」名義でも、案件フォームの担当ボタンが区別できる', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  x.fill('memberName0', '自 分');
+  x.click('addmember');
+  x.fill('memberName1', '自分 太郎');
+  await x.submit();
+  x.click('new');
+  const buttons = [...x.byId('pickers').querySelectorAll('[data-do=pickowner]')].map((b) =>
+    b.textContent.replace(/\d+点$/, ''),
+  );
+  assert.ok(buttons.some((label) => label.includes('自分（職員）')));
+  assert.ok(buttons.some((label) => label.includes('自分 太郎')));
+  assert.ok(!buttons.some((label) => /自$/.test(label)));
+});
+
+test('詳細表示中に日付が変わって今日やるを押しても、閉じると元の案件行へフォーカスが戻る', async (t) => {
+  let now = Date.parse('2026-06-16T03:00:00Z');
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '日付跨ぎのフォーカス確認');
+  x.byId('planToday').click();
+  await x.submit();
+  const id = (await x.download()).tasks[0].id;
+  const rowBtn = x.find(`.actionrow [data-do=detail][data-id="${id}"]`);
+  rowBtn.focus();
+  rowBtn.click();
+  now += 24 * 60 * 60 * 1000;
+  x.click('plan');
+  assert.match(x.byId('error').textContent, /日付が変わりました/);
+  x.click('close');
+  assert.equal(x.doc.activeElement?.dataset?.do, 'detail');
+  assert.equal(x.doc.activeElement?.dataset?.id, id);
+});

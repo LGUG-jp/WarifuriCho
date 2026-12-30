@@ -77,14 +77,21 @@ function assignedState(owner, previous) {
   return previous === 'me' ? 'me' : 'work';
 }
 const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-// 旧版で「自分」を職員名にしていても、元の表示名や担当IDは書き換えない。
-function assigneeName(u) {
-  if (!u) return '未割当';
-  if (u.id === SELF || normalizeName(u.name) !== '自分') return u.name;
+function legacySelfLabel() {
   const names = new Set(db.team.map((member) => normalizeName(member.name)));
   let label = '自分（職員）';
   for (let i = 2; names.has(normalizeName(label)); i++) label = '自分（職員' + i + '）';
   return label;
+}
+// 旧版で「自分」を職員名にしていても、元の表示名や担当IDは書き換えない。
+function assigneeName(u, tm) {
+  if (!u) return '未割当';
+  if (u.id === SELF || normalizeName(u.name) !== '自分') return u.name;
+  if (tm) {
+    if (!tm.selfLabel) tm.selfLabel = legacySelfLabel();
+    return tm.selfLabel;
+  }
+  return legacySelfLabel();
 }
 function portrait(u) {
   if (!u) return face(-1);
@@ -114,7 +121,7 @@ function loadIndex() {
 const task = (id) => db.tasks.find((t) => t.id === id),
   eventBy = (id) => db.events.find((e) => e.id === id),
   person = (id, tm) => (id === SELF ? manager() : tm ? tm.get(id) : db.team.find((u) => u.id === id)),
-  nameOf = (id, tm) => assigneeName(person(id, tm)),
+  nameOf = (id, tm) => assigneeName(person(id, tm), tm),
   av = (id, tm) => portrait(person(id, tm));
 const active = () => db.tasks.filter((t) => t.state !== 'done'),
   assigned = (id) => active().filter((t) => t.owner === id),

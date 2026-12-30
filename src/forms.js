@@ -67,8 +67,15 @@ function togglePlan(id) {
   const t = task(id);
   if (t?.state !== 'self') return;
   if (db.day !== activeDay()) {
-    closeDialog();
-    refreshDate();
+    const prev = returnFocus;
+    db.day = activeDay();
+    draw();
+    if (prev && !prev.isConnected && prev.dataset?.do) {
+      returnFocus =
+        [...document.querySelectorAll('#view [data-do]')].find(
+          (el) => el.dataset.do === prev.dataset.do && (el.dataset.id || '') === (prev.dataset.id || ''),
+        ) || null;
+    }
     detail(id);
     return error('日付が変わりました。今日の作業を確認してください。');
   }
@@ -176,7 +183,9 @@ function editTask(id = '', prefill = '', adding = false, back = undefined, manua
   const candidate = newMember();
   const surname = (u) => u.name.split(/[\s　]/)[0];
   const shortName = (u) =>
-    surname(u) === '自分' || db.team.some((v) => v.id !== u.id && surname(v) === surname(u))
+    normalizeName(u.name) === '自分' ||
+    normalizeName(surname(u)) === '自分' ||
+    db.team.some((v) => v.id !== u.id && surname(v) === surname(u))
       ? assigneeName(u)
       : surname(u);
   const ownerOpts = () => [
