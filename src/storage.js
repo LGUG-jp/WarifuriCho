@@ -122,7 +122,7 @@ async function commit(cb, message, after = null, viewId = '', undo = false) {
     if (!demo) db.day = day;
     validated(db);
     if (new Blob([JSON.stringify(db)]).size > LIMIT)
-      throw Error('台帳が24MBを超えます。現在の台帳をバックアップしてください。');
+      throw Error('台帳が25 MiBを超えます。現在の台帳をバックアップしてください。');
     if (!demo) revision = await saveRecord(connection, ledgerKey, db, revision);
   } catch (e) {
     db = old;
@@ -159,7 +159,7 @@ async function openLedger() {
     let changed;
     if (record !== undefined) {
       if (!record?.revision || !record?.data) throw Error('保存された台帳の形式を確認できません。');
-      db = validated(structuredClone(record.data));
+      db = validated(upgradeLedger(structuredClone(record.data)));
       revision = record.revision;
       changed = db.day;
       db.day = today();

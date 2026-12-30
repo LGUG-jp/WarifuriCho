@@ -158,6 +158,8 @@ test('初期データは空。全画面にアクセスでき、ログインを�
   await x.submit();
   assert.match(x.view(), /未割当の口頭依頼/);
   x.click('move');
+  assert.ok(x.find('#dest option[value="@self"]'));
+  x.click('addForMove');
   x.fill('inlineName', '甲さん');
   await x.submit();
   assert.match(x.view(), /甲さん/);
@@ -310,9 +312,9 @@ test('ホームの重複排除・声かけ日・差し戻し・回答待ち・�
   x.click('sample');
   assert.deepEqual(
     [...x.doc.querySelectorAll('.metric-value .num')].map((el) => +el.textContent),
-    [3, 3, 1, 16],
+    [3, 3, 1, 18],
   );
-  assert.equal(x.doc.querySelectorAll('.actionrow').length, 6);
+  assert.equal(x.doc.querySelectorAll('.actionrow').length, 7);
   x.click('log', 't5');
   x.click('newstate', 'work');
   x.fill('memo', '重点施策を追記');
@@ -516,7 +518,8 @@ test('名簿が7人以上のときも担当者を選べ、同姓の区別と過�
   await x.submit();
   x.click('new');
   x.fill('title', '割り振り先の確認');
-  const opt = x.byId('pickperson').options[7];
+  assert.ok(x.find('#pickperson option[value="@self"]'));
+  const opt = x.byId('pickperson').options[8];
   assert.match(opt.textContent, /佐藤 職員6/);
   x.fill('pickperson', opt.value);
   assert.match(x.byId('forecast').textContent, /高め/);
@@ -722,7 +725,11 @@ test('起動時の整合性エラー画面から保存済み原本を改変せ�
   y.click('restore');
   await y.idle();
   assert.match(y.view(), /未来日付の案件/);
-  assert.deepEqual(await y.download(), originalData);
+  assert.deepEqual(await y.download(), {
+    ...originalData, v: 3,
+    profile: { ...originalData.profile, cap: 10 },
+    tasks: originalData.tasks.map((a) => ({ ...a, plan: '' })),
+  });
 });
 
 test('大量完了案件は100件ずつ段階表示され、重要日程の関連案件は未完了と紐づき済み完了案件に絞られる', async (t) => {
@@ -840,26 +847,30 @@ test('職員1名時に負荷画面から担当変更をキャンセルすると�
   x.fill('memberName0', '田中 太郎');
   await x.submit();
 
-  // P3-1: 唯一の職員に案件を割り振って登録する（未割当だとフォールバックを通らないため）
+  // 担当変更では、自分で引き取るか新規職員を追加できる。
   x.click('nav', 'load');
   x.click('newfor');
   x.fill('title', '単独担当の案件');
   await x.submit();
 
-  // 負荷画面から「担当変更」→ 他候補0人のため依頼編集（職員追加モード）へフォールバック → キャンセルで閉じる
+  // 負荷画面から「担当変更」→ 職員追加 → キャンセルで閉じる
   x.click('move');
   assert.ok(x.find('dialog[open]'));
-  assert.match(x.find('dialog h2').textContent, /依頼を編集/);
+  assert.ok(x.find('#dest option[value="@self"]'));
+  x.click('addForMove');
+  assert.match(x.find('dialog h2').textContent, /案件を編集/);
   assert.equal(x.byId('inlineField').hidden, false);
   x.click('back');
   assert.equal(x.find('dialog[open]'), null);
 
-  // 案件詳細から「担当変更」→ フォールバック到達 → キャンセルで案件詳細へ戻る
+  // 案件詳細から「担当変更」→ 職員追加 → キャンセルで案件詳細へ戻る
   x.click('detail');
   assert.ok(x.find('dialog.sheet[open]'));
   x.click('move');
   assert.equal(x.find('dialog.sheet[open]'), null);
-  assert.match(x.find('dialog h2').textContent, /依頼を編集/);
+  assert.ok(x.find('#dest option[value="@self"]'));
+  x.click('addForMove');
+  assert.match(x.find('dialog h2').textContent, /案件を編集/);
   assert.equal(x.byId('inlineField').hidden, false);
   x.click('back');
   assert.ok(x.find('dialog.sheet[open]'));
@@ -1052,7 +1063,7 @@ test('7名以上の担当者セレクト変更やナビ・絞り込み再描画�
   const sel = x.byId('pickperson');
   sel.focus();
   assert.equal(x.doc.activeElement, sel);
-  x.fill('pickperson', sel.options[1].value);
+  x.fill('pickperson', sel.options[2].value);
   assert.equal(x.doc.activeElement, x.byId('pickperson'));
   assert.equal(x.doc.activeElement.isConnected, true);
   x.click('close');
@@ -1153,4 +1164,427 @@ test('日またぎ中に開いた進捗記録の自動提案は確定前に新�
   await x.submit();
   x.click('detail');
   assert.match(x.byId('dialog').textContent, /2026年6月22日/);
+});
+
+test('自分は名簿なしで担当できる。今日の選択・目安点・完了と再開が保存される', async (t) => {
+  const x = await start(t);
+  x.click('scope', 'mine');
+  x.click('new');
+  assert.ok(x.byId('checkArea').hidden);
+  assert.equal(x.byId('state').value, 'self');
+  assert.ok(x.byId('planToday').checked);
+  x.fill('title', '自分の資料作成');
+  x.click('weight', '3');
+  await x.submit();
+  assert.equal(x.find('.metric.ask .num').textContent, '0');
+  assert.equal(x.find('.metric.me .num').textContent, '0');
+  assert.match(x.byId('actions').textContent, /自分の資料作成/);
+  x.click('profile');
+  x.fill('manager', '高橋 課長');
+  x.fill('managerCap', '5');
+  await x.submit();
+  assert.match(x.view(), /3 \/ 5点/);
+  const data = await x.download();
+  assert.equal(data.team.length, 0);
+  assert.equal(data.tasks[0].owner, '@self');
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.equal(data.tasks[0].check, '');
+  assert.doesNotMatch(data.tasks[0].history[0].text, /さんに依頼/);
+  const y = await start(t, x.idb);
+  y.click('log');
+  assert.equal(y.find('[data-do=newstate][data-id=me]'), null);
+  y.click('newstate', 'done');
+  await y.submit();
+  y.click('nav', 'list');
+  y.click('set', 'done');
+  y.fill('fowner', '@self');
+  y.click('detail');
+  y.click('reopen');
+  await y.idle();
+  const after = await y.download();
+  assert.equal(after.tasks[0].state, 'self');
+  assert.equal(after.tasks[0].check, '');
+  assert.equal(after.tasks[0].plan, after.day);
+  assert.equal(after.profile.cap, 5);
+});
+
+test('自分の担当に絞っても集計は課全体。今日やるを変えても期限・負荷は変わらない', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  const summary = () =>
+    [...x.doc.querySelectorAll('.metric-value .num, .board-load .pt')].map((n) => n.textContent);
+  const all = summary();
+  x.click('scope', 'mine');
+  assert.equal(x.doc.querySelectorAll('.actionrow').length, 1);
+  assert.ok(!x.find('.actionrow [data-id=t1]'));
+  assert.deepEqual(summary(), all);
+  x.click('tab', 'later');
+  x.click('plan', 't20');
+  assert.deepEqual(summary(), all);
+  x.click('tab', 'mine');
+  assert.equal(x.doc.querySelectorAll('.actionrow').length, 2);
+  x.click('detail', 't20');
+  x.click('plan');
+  assert.equal(x.doc.querySelectorAll('.actionrow').length, 1);
+  x.click('metric', 'me');
+  assert.ok(x.find('.actionrow [data-id=t1]'));
+  assert.equal(x.required('[data-do=scope][data-id=all]').getAttribute('aria-pressed'), 'true');
+  x.click('nav', 'list');
+  x.fill('fowner', '@self');
+  x.click('mode', 'board');
+  assert.equal(x.doc.querySelectorAll('.lane.self .casebtn').length, 2);
+  assert.equal(x.byId('resultCount').textContent, '2件');
+});
+
+test('自分と職員間の担当変更で確認日と作業を切り替え、関連日程と履歴を引き継ぐ', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't2');
+  x.click('move');
+  x.fill('dest', '@self');
+  assert.ok(x.byId('checkArea').hidden);
+  await x.submit();
+  assert.equal(x.find('.metric.me .num').textContent, '2');
+  x.click('scope', 'mine');
+  x.click('detail', 't2');
+  assert.match(x.byId('dialog').textContent, /一般質問の答弁案/);
+  assert.match(x.byId('dialog').textContent, /鈴木 健太 → 自分/);
+  x.click('move');
+  x.fill('dest', 'u1');
+  assert.ok(!x.byId('checkArea').hidden);
+  assert.equal(x.byId('check').value, '2026-06-16');
+  await x.submit();
+  assert.ok(!x.find('.actionrow [data-id=t2]'));
+  x.click('metric', 'ask');
+  x.click('detail', 't2');
+  assert.match(x.byId('dialog').textContent, /自分 → 鈴木 健太/);
+  assert.match(x.byId('dialog').textContent, /一般質問の答弁案/);
+  x.click('close');
+  x.click('detail', 't4');
+  x.click('move');
+  x.fill('dest', '@self');
+  await x.submit();
+  x.click('scope', 'mine');
+  x.click('log', 't4');
+  assert.equal(x.byId('other').value, '教育総務課');
+  x.click('newstate', 'self');
+  await x.submit();
+  assert.ok(x.find('.actionrow [data-id=t4]'));
+  assert.equal(x.find('.metric.ask .num').textContent, '3');
+});
+
+test('今日やるは日本時間の当日だけ。期限当日・超過は選択と無関係に残り、取消後も期限は変わらない', async (t) => {
+  let now = Date.parse('2026-06-16T14:59:00Z');
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('scope', 'mine');
+  x.doc.body.dispatchEvent(new x.w.KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+  x.fill('title', '今日だけ選んだ作業');
+  await x.submit();
+  x.click('new');
+  x.fill('title', '明日が期限の作業');
+  x.click('chooseDate', 'due:1');
+  x.byId('planToday').click();
+  await x.submit();
+  assert.match(x.byId('actions').textContent, /明日が期限/);
+  x.click('tab', 'mine');
+  assert.doesNotMatch(x.byId('actions').textContent, /明日が期限/);
+  x.click('detail');
+  now += 120000;
+  x.click('plan');
+  assert.match(x.byId('error').textContent, /日付が変わり/);
+  x.click('close');
+  assert.match(x.byId('actions').textContent, /本日期限/);
+  assert.doesNotMatch(x.byId('actions').textContent, /今日だけ選んだ/);
+  x.click('detail');
+  assert.equal(x.find('dialog [data-do=plan]'), null);
+  x.click('close');
+  x.click('tab', 'later');
+  x.click('plan');
+  await x.idle();
+  x.click('undo');
+  await x.idle();
+  assert.match(x.byId('actions').textContent, /今日だけ選んだ/);
+  now += 86400000;
+  x.w.dispatchEvent(new x.w.Event('focus'));
+  x.click('tab', 'mine');
+  assert.match(x.byId('actions').textContent, /1日超過/);
+  assert.equal(x.find('.metric.ask .num').textContent, '0');
+  assert.equal((await x.download()).tasks[0].due, '2026-06-17');
+});
+
+test('編集中に日をまたいだら「今日やる」を再確認し、入力済みの変更を保持する', async (t) => {
+  let now = Date.parse('2026-06-16T14:59:00Z');
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '予定を確認');
+  await x.submit();
+  x.click('detail');
+  x.click('edit');
+  x.fill('note', '会議前に日程を確認する');
+  now += 120000;
+  await x.submit();
+  assert.match(x.byId('error').textContent, /日付が変わり.*今日やる/);
+  assert.equal(x.byId('note').value, '会議前に日程を確認する');
+  x.byId('planToday').click();
+  await x.submit();
+  assert.equal(x.find('.actionrow'), null);
+  x.click('tab', 'later');
+  assert.match(x.byId('actions').textContent, /予定を確認/);
+  assert.equal((await x.download()).tasks[0].note, '会議前に日程を確認する');
+});
+
+test('旧版の名簿の表示名では本人を推測しない。本人の目安・今日やるの復元と不正な組み合わせの拒否', async (t) => {
+  const x = await start(t);
+  x.click('profile');
+  x.fill('manager', '高橋');
+  x.fill('managerCap', '0');
+  await x.submit();
+  assert.match(x.byId('error').textContent, /目安点/);
+  x.fill('managerCap', '8');
+  await x.submit();
+  x.click('new');
+  x.fill('title', '管理職の持ち分');
+  x.click('pickowner', '@self');
+  await x.submit();
+  const data = await x.download();
+  assert.equal(data.v, 3);
+  const y = await start(t);
+  y.click('settings');
+  await y.file(JSON.stringify(data));
+  y.click('restore');
+  await y.idle();
+  assert.deepEqual(await y.download(), data);
+  y.click('settings');
+  for (const bad of [
+    { state: 'me', plan: '' },
+    { owner: 'removed' },
+    { plan: '9999-01-01' },
+    { check: data.day },
+  ]) {
+    await y.file(JSON.stringify({ ...data, tasks: [{ ...data.tasks[0], ...bad }] }));
+    assert.match(y.byId('error').textContent, /変更していません/);
+    assert.equal(y.find('[data-do=restore]'), null);
+  }
+  y.click('close');
+  assert.deepEqual(await y.download(), data);
+
+  const old = {
+    ...data,
+    v: 2,
+    profile: { office: '', label: '高橋' },
+    team: [
+      { id: 'self', name: '高橋', avatar: -1, cap: 10, archived: false },
+      { id: 'legacy', name: '自分', avatar: -1, cap: 10, archived: false },
+    ],
+    tasks: [{ ...data.tasks[0], owner: 'self', state: 'work', check: data.day }],
+  };
+  delete old.tasks[0].plan;
+  y.click('settings');
+  await y.file(JSON.stringify(old));
+  y.click('restore');
+  await y.idle();
+  assert.equal(y.find('.metric.ask .num').textContent, '1');
+  y.click('scope', 'mine');
+  assert.equal(y.find('.actionrow'), null);
+  const migrated = await y.download();
+  assert.equal(migrated.tasks[0].owner, 'self');
+  assert.equal(migrated.tasks[0].plan, '');
+  assert.equal(migrated.profile.cap, 10);
+  assert.equal(migrated.team[1].name, '自分');
+  y.click('new');
+  assert.match(y.find('[data-do=pickowner][data-id=legacy]').textContent, /自分（職員）/);
+  assert.doesNotMatch(y.find('[data-do=pickowner][data-id="@self"]').textContent, /職員/);
+});
+
+test('自分の作業・回答待ち・職員への依頼・未割当を編集で切り替え、不要な入力を残さない', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't1');
+  x.click('edit');
+  x.click('pickowner', '@self');
+  assert.equal(x.byId('state').value, 'self');
+  x.click('pickowner', 'u0');
+  assert.equal(x.byId('state').value, 'me');
+  x.click('pickowner', '@self');
+  x.fill('state', 'wait');
+  x.fill('other', '財政課');
+  x.fill('check', '2026-06-16');
+  await x.submit();
+  x.click('scope', 'mine');
+  x.click('detail', 't1');
+  assert.match(x.byId('dialog').textContent, /財政課/);
+  x.click('edit');
+  x.fill('state', 'self');
+  assert.ok(x.byId('checkArea').hidden && x.byId('otherArea').hidden);
+  await x.submit();
+  x.click('detail', 't1');
+  assert.doesNotMatch(x.required('dialog .facts').textContent, /次回確認日|回答待ち/);
+  x.click('edit');
+  x.click('pickowner', 'u2');
+  assert.equal(x.byId('state').value, 'work');
+  assert.equal(x.byId('check').value, '2026-06-16');
+  x.click('pickowner', '');
+  await x.submit();
+  x.click('scope', 'all');
+  x.click('tab', 'none');
+  x.click('move', 't1');
+  x.fill('dest', '@self');
+  await x.submit();
+  x.click('scope', 'mine');
+  assert.ok(x.find('.actionrow [data-id=t1]'));
+  assert.equal(x.find('.metric.ask .num').textContent, '3');
+});
+
+test('職員を追加して任せる場合も手動の確認日と双方の負荷を維持する', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't19');
+  x.click('move');
+  x.fill('dest', 'u1');
+  x.fill('check', '2026-06-16');
+  x.click('addForMove');
+  x.fill('inlineName', '新任職員');
+  x.click('weight', '3');
+  assert.equal(x.byId('check').value, '2026-06-16');
+  assert.equal(x.byId('autoCheck').textContent, '手動指定');
+  assert.match(x.byId('forecast').textContent, /自分3点 → 1点/);
+  assert.match(x.byId('forecast').textContent, /新しい職員0点 → 3点/);
+  await x.submit();
+  x.click('metric', 'ask');
+  x.click('detail', 't19');
+  assert.match(x.byId('dialog').textContent, /新任職員/);
+});
+
+test('今日やるの操作履歴と期限変更後の選択を保存し、取消では履歴も戻す', async (t) => {
+  const x = await start(t);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '作業予定の確認');
+  x.byId('planToday').click();
+  await x.submit();
+  x.click('plan');
+  await x.idle();
+  x.click('tab', 'mine');
+  for (const due of ['due:0', 'due:7']) {
+    x.click('detail');
+    x.click('edit');
+    x.click('chooseDate', due);
+    await x.submit();
+  }
+  const data = await x.download();
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.equal(data.tasks[0].history.filter((h) => h.text === '今日の作業に追加').length, 1);
+  x.click('detail');
+  x.click('plan');
+  await x.idle();
+  x.click('undo');
+  await x.idle();
+  assert.deepEqual(await x.download(), data);
+  x.click('detail');
+  x.click('plan');
+  await x.idle();
+  assert.equal((await x.download()).tasks[0].history.at(-1).text, '今日の作業から外す');
+});
+
+test('名簿に自分と自分（職員）が併存しても、担当候補が区別できる', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  x.fill('memberName0', '自分');
+  x.click('addmember');
+  x.fill('memberName1', '自分（職員）');
+  await x.submit();
+  x.click('nav', 'list');
+  const labels = [...x.byId('fowner').options].map((o) => o.text);
+  assert.equal(new Set(labels).size, labels.length);
+  assert.ok(labels.includes('自分') && labels.includes('自分（職員）') && labels.includes('自分（職員2）'));
+  assert.deepEqual((await x.download()).team.map((u) => u.name), ['自分', '自分（職員）']);
+});
+
+test('空白を含む旧「自分」名義でも、案件フォームの担当ボタンが区別できる', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  x.fill('memberName0', '自 分');
+  x.click('addmember');
+  x.fill('memberName1', '自分 太郎');
+  await x.submit();
+  x.click('new');
+  const buttons = [...x.byId('pickers').querySelectorAll('[data-do=pickowner]')].map((b) =>
+    b.textContent.replace(/\d+点$/, ''),
+  );
+  assert.ok(buttons.some((label) => label.includes('自分（職員）')));
+  assert.ok(buttons.some((label) => label.includes('自分 太郎')));
+  assert.ok(!buttons.some((label) => /自$/.test(label)));
+});
+
+test('詳細表示中に日付が変わって今日やるを押しても、閉じると元の案件行へフォーカスが戻る', async (t) => {
+  let now = Date.parse('2026-06-16T03:00:00Z');
+  const x = await start(t, new IDBFactory(), () => now);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '日付跨ぎのフォーカス確認');
+  x.byId('planToday').click();
+  await x.submit();
+  const id = (await x.download()).tasks[0].id;
+  const rowBtn = x.find(`.actionrow [data-do=detail][data-id="${id}"]`);
+  rowBtn.focus();
+  rowBtn.click();
+  now += 24 * 60 * 60 * 1000;
+  x.click('plan');
+  assert.match(x.byId('error').textContent, /日付が変わりました/);
+  x.click('close');
+  assert.equal(x.doc.activeElement?.dataset?.do, 'detail');
+  assert.equal(x.doc.activeElement?.dataset?.id, id);
+});
+
+test('編集フォームで「今日やる」の選択・解除と期限当日への変更を同時に保存しても選択と履歴を保持する', async (t) => {
+  const x = await start(t);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '同時変更の確認');
+  x.click('chooseDate', 'due:7');
+  x.byId('planToday').click();
+  await x.submit();
+
+  // 正方向: 未選択 → 同じフォームで「今日やる」選択 + 期限を当日に変更 → その後期限を7日後へ戻す
+  x.click('tab', 'later');
+  x.click('detail');
+  x.click('edit');
+  x.byId('planToday').click();
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  let data = await x.download();
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.match(data.tasks[0].history.at(-1).text, /今日の作業に追加/);
+  assert.match(data.tasks[0].history.at(-1).text, /最終期限/);
+
+  x.click('tab', 'mine');
+  x.click('detail');
+  x.click('edit');
+  x.click('chooseDate', 'due:7');
+  await x.submit();
+  data = await x.download();
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.ok(x.find('.actionrow'));
+
+  // 逆方向: 選択済み → 同じフォームで「今日やる」解除 + 期限を当日に変更 → その後期限を7日後へ戻す
+  x.click('detail');
+  x.click('edit');
+  x.byId('planToday').click();
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  data = await x.download();
+  assert.equal(data.tasks[0].plan, '');
+  assert.match(data.tasks[0].history.at(-1).text, /今日の作業から外す/);
+  assert.match(data.tasks[0].history.at(-1).text, /最終期限/);
+
+  x.click('detail');
+  x.click('edit');
+  x.click('chooseDate', 'due:7');
+  await x.submit();
+  data = await x.download();
+  assert.equal(data.tasks[0].plan, '');
+  assert.equal(x.find('.actionrow'), null);
+  x.click('tab', 'later');
+  assert.ok(x.find('.actionrow'));
 });

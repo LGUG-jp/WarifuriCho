@@ -1019,7 +1019,19 @@ main {
 .casebtn .avatar {
   --av: 28px;
 }
+.case-owner {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.case-owner .load-name {
+  max-width: 100%;
+}
+.case-owner .load-name .cut {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .casebtn .when {
+  margin-left: auto;
   min-width: 0;
 }
 .stafflayout {
@@ -2901,4 +2913,97 @@ body.saving .btn.primary {
   gap: 12px;
   padding: 14px 18px;
   border-top: 1px solid var(--line);
+}
+
+/* ホームの担当切替は「今日の対応」だけに適用する。 */
+#actions .panelhead,
+#actions .tabbar {
+  flex-wrap: wrap;
+}
+.scope {
+  display: flex;
+}
+.scope .seg button {
+  height: 37px;
+  padding: 0 15px;
+}
+.scope .seg .on {
+  background: var(--blue);
+  color: #fff;
+}
+.scope .seg .on:focus-visible {
+  outline-color: white;
+}
+.tabbar .sort {
+  margin-left: auto;
+  flex: none;
+}
+.act.own,
+.lane.self {
+  color: var(--purple);
+  background: var(--lilac);
+}
+.act.own:hover {
+  background: #e6ddff;
+}
+.planbox {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--blueink);
+  background: var(--primary);
+  min-height: 42px;
+  padding: 8px 14px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.planbox input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--blue);
+}
+@media (min-width: 921px) {
+  /* 自分の分が加わっても、一覧の先頭と重要日程を見渡せる余白にする。 */
+  .dash.dense {
+    --row: clamp(62px, 6.95vh, 83px);
+  }
+  .dash .right {
+    --row: clamp(62px, 6.95vh, 83px);
+  }
+  .dash .personline {
+    min-height: 38px;
+  }
+}
+@media (min-width: 921px) and (max-width: 1170px) {
+  .lanes.many {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1230px) {
+  #actions .tabbar {
+    gap: 4px;
+  }
+  .tabbar .sort > .ico {
+    display: none;
+  }
+}
+@media (max-width: 580px) {
+  #actions .panelhead {
+    gap: 9px;
+  }
+  .scope, .scope .seg {
+    width: 100%;
+  }
+  .scope .seg button {
+    flex: 1;
+    height: 42px;
+  }
+  .tabbar.personal .count {
+    display: inline-block;
+  }
+  .tabbar .sort select {
+    font-size: 0.81rem;
+  }
 }

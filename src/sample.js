@@ -9,9 +9,11 @@ function seed() {
     events = [];
   let i = 0;
   function t(title, who, w, state, due, check, kind, note, at, other = '', memo = '') {
-    const user = team[who],
+    const user = who === SELF ? manager() : team[who],
       asked = add(DAY, at),
-      history = [{ date: asked, text: user.name + 'さんに依頼', memo: '' }];
+      history = [
+        { date: asked, text: who === SELF ? '自分の担当で登録' : user.name + 'さんに依頼', memo: '' },
+      ];
     if (state === 'me')
       history.push({
         date: add(DAY, -1),
@@ -32,6 +34,7 @@ function seed() {
       owner: user.id,
       w,
       state,
+      plan: state === 'self' && at === 0 ? DAY : '',
       due: due === null ? '' : add(DAY, due),
       check: check === null ? '' : add(DAY, check),
       kind,
@@ -161,6 +164,18 @@ function seed() {
   t('庁議資料の様式を更新', 4, 1, 'work', 3, 1, '一般', '次回の日付と出席者を反映する。', -1);
   t('政策会議の議事概要を共有', 3, 1, 'done', -1, null, '定例業務', '関係課への送付まで。', -6);
   t('議会資料の部数を報告', 4, 1, 'done', -1, null, '議会対応', '議会事務局に必要部数を回答する。', -5);
+  t(
+    '部長説明の要点を整理する',
+    SELF,
+    2,
+    'self',
+    1,
+    null,
+    '庁内説明',
+    '明日の説明で判断を仰ぐ点をまとめる。',
+    0,
+  );
+  t('係長面談の日程を決める', SELF, 1, 'self', 7, null, '一般', '各係長の空き時間を確認する。', -1);
   function e(n, kind, title, task = '', done = false) {
     events.push({ id: 'e' + events.length, title, kind, date: add(DAY, n), task, done });
   }
@@ -174,11 +189,11 @@ function seed() {
   e(15, '幹部説明', '月初の政策会議');
   e(-1, '議会', '資料の必要部数報告', 't18', true);
   return {
-    v: 2,
+    v: 3,
     day: DAY,
     team: team.map((u, i) => ({ ...u, avatar: i, archived: false })),
     tasks,
     events,
-    profile: { office: '企画政策課', label: '高橋 課長' },
+    profile: { office: '企画政策課', label: '高橋 課長', cap: 8 },
   };
 }

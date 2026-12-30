@@ -61,6 +61,38 @@ const area = (id, value = '', hint = '', max = 1000) =>
 const val = (id) => $(id)?.value.trim() || '';
 const headline = (t) => `<div class="titlecard"><h3 class="break">${esc(t.title)}</h3>
       <div class="flex wrap sub">${stateTag(t)}<span class="break">${t.owner ? esc(nameOf(t.owner)) : ''}${t.other ? ' ・ ' + esc(t.other) : ''}</span><span>期限　${shortDate(t.due)}</span></div></div>`;
+// 「今日やる」は主担当が自分の作業だけ。最終期限を迎えた案件は外せない。
+const planChange = (selected) => selected ? '今日の作業に追加' : '今日の作業から外す';
+function togglePlan(id) {
+  const t = task(id);
+  if (t?.state !== 'self') return;
+  if (db.day !== activeDay()) {
+    const prev = returnFocus;
+    db.day = activeDay();
+    draw();
+    if (prev && !prev.isConnected && prev.dataset?.do) {
+      returnFocus =
+        [...document.querySelectorAll('#view [data-do]')].find(
+          (el) => el.dataset.do === prev.dataset.do && (el.dataset.id || '') === (prev.dataset.id || ''),
+        ) || null;
+    }
+    detail(id);
+    return error('日付が変わりました。今日の作業を確認してください。');
+  }
+  if (dueNow(t)) return;
+  const selected = t.plan !== db.day;
+  commit(
+    () => {
+      const current = task(id);
+      current.plan = selected ? db.day : '';
+      current.history.push({ date: db.day, text: planChange(selected), memo: '' });
+    },
+    selected ? '今日の作業に追加しました' : '今日の作業から外しました',
+    null,
+    id,
+  );
+}
+
 function detail(id) {
   const t = task(id);
   if (!t) return;
@@ -78,13 +110,14 @@ function detail(id) {
           id,
         );
   const body = `<div class="chips">${stateTag(t)}${tag(t.kind, 'gray')}${tag(weights[t.w] + '・' + t.w + '点', t.w === 3 ? 'yellow' : 'gray')}</div><h2 class="bigtitle break">${esc(t.title)}</h2><dl class="facts">
- <dt>担当者</dt><dd class="between">${who(t.owner)}${!done && t.owner ? btn('move', '担当変更', 'text', 'swap', id) : ''}</dd>
- <dt>依頼日</dt><dd>${fullDate(t.asked)}</dd>
+ <dt>担当者</dt><dd class="between">${who(t.owner)}${!done && t.owner ? btn('move', isMine(t) ? '職員に任せる' : '担当変更', 'text', 'swap', id) : ''}</dd>
+ ${t.state === 'self' ? `<dt>今日の作業</dt><dd>${dueNow(t) ? '期限のため自動表示' : btn('plan', t.plan === db.day ? '今日の作業から外す' : '今日やる', 'text', t.plan === db.day ? 'close' : 'plus', id)}</dd>` : ''}
+ <dt>登録日</dt><dd>${fullDate(t.asked)}</dd>
  <dt>最終期限</dt><dd class="flex wrap">${fullDate(t.due)} ${!done && t.due && days(t.due) <= 0 ? tag(days(t.due) === 0 ? '本日期限' : -days(t.due) + '日超過', 'red') : ''}</dd>
  ${t.other ? `<dt>回答待ちの相手</dt><dd>${esc(t.other)}</dd>` : ''}
  ${t.check ? `<dt>次回確認日</dt><dd>${fullDate(t.check)} ${ask(t) ? tag('声かけ対象', 'green') : ''}</dd>` : ''}
  ${done ? `<dt>完了日</dt><dd>${fullDate(t.closed)}</dd>` : ''}
- </dl><div class="part"><h3>依頼メモ</h3>${t.note ? '<p class="note">' + esc(t.note) + '</p>' : '<p class="sub">メモなし</p>'}</div>
+ </dl><div class="part"><h3>案件メモ</h3>${t.note ? '<p class="note">' + esc(t.note) + '</p>' : '<p class="sub">メモなし</p>'}</div>
  <div class="part"><div class="between"><h3>関連する重要日程</h3>${btn('addevent', '日程を追加', 'text', 'plus', id)}</div>${evs.map((e) => `<button class="lineevt" ${cmd('event', e.id)}>${e.done ? tag('確認済み', 'gray') : etag(e.kind)}<span class="grow cut">${esc(e.title)}</span><span class="sub">${shortDate(e.date)}</span>${icon('right', 17)}</button>`).join('') || '<p class="sub">日程は登録されていません。</p>'}</div>
  <div class="part"><h3>対応履歴</h3>
       <div class="history">${[...t.history]
@@ -105,15 +138,15 @@ function detail(id) {
   );
   modal.dataset.task = id;
 }
-function forecast(oldId, id, oldW, w) {
+function forecast(oldId, id, oldW, w, candidate = null) {
   const rows = [...new Set([oldId, id].filter(Boolean))];
   if (!rows.length) return '後で担当者を決められます。未割当の間はホームに表示します。';
   return rows
     .map((k) => {
-      const who = person(k),
+      const who = candidate?.id === k ? candidate : person(k),
         n = score(k),
         future = n + (id === k ? w : 0) - (oldId === k ? oldW : 0);
-      return `<div class="between"><span class="cut">${esc(who.name)}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
+      return `<div class="between"><span class="cut">${esc(who === candidate ? '新しい職員' : assigneeName(who))}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
     })
     .join('');
 }
@@ -136,48 +169,61 @@ function dateBar(which, cur, follow = false) {
 function setupCheck(cur, asLog = false) {
   return `<div id="checkArea" class="group"><div class="label">次回確認日 <small id="autoCheck"></small></div>${asLog ? dateBar('check', cur, true) : date('check', cur, 'aria-label="次回確認日"')}<div class="datehints" id="hint"></div></div>`;
 }
-function editTask(id = '', prefill = '', adding = false, back = undefined) {
+function editTask(id = '', prefill = '', adding = false, back = undefined, manualCheck = null) {
   const t = task(id),
     isEdit = !!t;
   if (t?.state === 'done') return;
   let owner = t ? t.owner : prefill,
     w = t?.w || 2,
-    manual = !!t?.check,
-    lastState = t?.state && t.state !== 'none' ? t.state : 'work';
+    manual = manualCheck !== null || !!t?.check,
+    planDay = activeDay(),
+    lastState = t?.state || 'work';
+  const lm = loadIndex();
+  const pointsOf = (u) => lm.get(u.id)?.score || 0;
   const candidate = newMember();
   const surname = (u) => u.name.split(/[\s　]/)[0];
   const shortName = (u) =>
-    db.team.some((v) => v.id !== u.id && surname(v) === surname(u)) ? u.name : surname(u);
+    normalizeName(u.name) === '自分' ||
+    normalizeName(surname(u)) === '自分' ||
+    db.team.some((v) => v.id !== u.id && surname(v) === surname(u))
+      ? assigneeName(u)
+      : surname(u);
   const ownerOpts = () => [
     ['', '未割当'],
-    ...members().map((u) => [u.id, u.name + '　' + score(u.id) + ' / ' + u.cap + '点']),
+    ...[manager(), ...members()].map((u) => [
+      u.id,
+      assigneeName(u) + '　' + pointsOf(u) + ' / ' + u.cap + '点',
+    ]),
   ];
   const body = `<div class="formgrid">${field('件名', input('title', t?.title, '例　議会答弁の素案を作成'), '必須')}
  <div class="group"><div class="label">担当者${db.team.length < 500 ? btn('inlineMember', '職員を追加', 'text', 'plus') : '<small>現在の負荷</small>'}</div><div id="pickers"></div>
  <div id="inlineField" hidden>${field('新しい職員の表示名', input('inlineName', '', '例　田中 葵', 24), '案件と一緒に登録')}</div><div class="forecast strip" id="forecast"></div></div>
  <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
- <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}</div>
- <details ${isEdit ? 'open' : ''} id="more"><summary>依頼日・種別・ボールの所在・メモ</summary><div class="formgrid">
- <div class="fields">${field('依頼日', date('asked', t?.asked || activeDay()))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
+ <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(manualCheck ?? t?.check ?? '')}
+ <div class="group" id="planArea" hidden><div class="label">作業の予定</div>
+ <label class="planbox"><input type="checkbox" id="planToday" ${t?.state !== 'self' || t.plan === planDay ? 'checked' : ''}>今日やる</label>
+ <div class="datehints" id="planHint"></div></div></div>
+ <details ${isEdit ? 'open' : ''} id="more"><summary>登録日・種別・ボールの所在・メモ</summary><div class="formgrid">
+ <div class="fields">${field('登録日', date('asked', t?.asked || activeDay()))}${field('種別', optSel('kind', kinds, t?.kind || kinds[0]))}</div>
  <div class="fields">${field(
    'ボールの所在',
-   optSel(
-     'state',
-     [
-       ['work', roles.work],
-       ['me', roles.me],
-       ['wait', roles.wait],
-     ],
-     t?.state || 'work',
-   ),
+   optSel('state', [], ''),
  )}<div id="otherArea">${field('回答を待つ相手先', input('other', t?.other, '例　財政課', 60), '必須')}</div></div>
- ${field('依頼メモ', area('note', t?.note, '確認したいポイントなど'))}</div></details></div>`;
+ ${field('案件メモ', area('note', t?.note, '確認したいポイントなど'))}</div></details></div>`;
+  function refreshPlan() {
+    const forced = dueNow({ due: val('due') }, activeDay());
+    $('planToday').disabled = forced;
+    $('planToday').closest('label').hidden = forced;
+    $('planHint').textContent = forced
+      ? '期限を迎えているため、今日の対応に表示します。'
+      : '当日だけ「今日の対応」に表示します。';
+  }
   function refresh() {
     if (members().length <= 6) {
-      $('pickers').innerHTML = `<div class="pick">${members()
+      $('pickers').innerHTML = `<div class="pick">${assignees()
         .map(
           (u) =>
-            `<button type="button" class="${owner === u.id ? 'on' : ''}" ${cmd('pickowner', u.id)} aria-pressed="${owner === u.id}" title="${esc(u.name)}　${score(u.id)} / ${u.cap}点">${av(u.id)}${esc(shortName(u))}<small>${score(u.id)}点</small></button>`,
+            `<button type="button" class="${owner === u.id ? 'on' : ''}" ${cmd('pickowner', u.id)} aria-pressed="${owner === u.id}" title="${esc(assigneeName(u))}　${pointsOf(u)} / ${u.cap}点">${av(u.id)}${esc(shortName(u))}<small>${pointsOf(u)}点</small></button>`,
         )
         .join(
           '',
@@ -201,24 +247,18 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     const inlineButton = modal.querySelector('[data-do="inlineMember"]');
     if (inlineButton)
       inlineButton.innerHTML = adding ? '登録済みの職員から選ぶ' : icon('plus', 18) + '職員を追加';
-    $('state').disabled = !owner && !adding;
-    if (!owner && !adding) {
-      const curState = val('state');
-      if (curState && curState !== 'none') lastState = curState;
-      $('state').innerHTML = opt([['none', '未割当']], 'none');
-    } else if (val('state') === 'none')
-      $('state').innerHTML = opt(
-        [
-          ['work', roles.work],
-          ['me', roles.me],
-          ['wait', roles.wait],
-        ],
-        lastState,
-      );
+    const dest = adding ? candidate.id : owner;
+    const personal = dest === SELF;
+    const available = !dest ? ['none'] : personal ? ['self', 'wait'] : ['work', 'me', 'wait'];
+    $('state').disabled = !dest;
+    $('state').innerHTML = opt(
+      available.map((k) => [k, roles[k]]),
+      assignedState(dest, lastState),
+    );
+    $('planArea').hidden = val('state') !== 'self';
+    refreshPlan();
     $('otherArea').hidden = val('state') !== 'wait';
-    $('forecast').innerHTML = adding
-      ? '新しい職員の負荷は ' + w + ' / 10点になります。'
-      : forecast(t?.owner, owner, t?.w || 0, w);
+    $('forecast').innerHTML = forecast(t?.owner, dest, t?.w || 0, w, adding ? candidate : null);
     refreshCheck(manual);
   }
   function save() {
@@ -231,7 +271,8 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       if (issue) return error(issue[0], 'inlineName');
       ownerAtSave = candidate.id;
     }
-    const assignee = adding ? candidate.name : nameOf(ownerAtSave);
+    const assignee = adding ? assigneeName(candidate) : nameOf(ownerAtSave);
+    const day = activeDay();
     const state = ownerAtSave ? val('state') : 'none',
       now = {
         id: t?.id || uniq(),
@@ -242,13 +283,22 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         asked: val('asked'),
         due: val('due'),
         check: needs(state) ? val('check') : '',
+        // 期限による自動表示とは独立して、フォーム上の「今日やる」の選択をそのまま保存する。
+        plan: state === 'self' && $('planToday').checked ? day : '',
         other: state === 'wait' ? val('other') : '',
         kind: val('kind'),
         note: val('note'),
         closed: '',
         history: t ? t.history.slice() : [],
       };
-    const day = activeDay();
+    if (now.plan && planDay !== day) {
+      planDay = day;
+      refreshPlan();
+      return error(
+        '日付が変わりました。「今日やる」の選択を確認してから、もう一度保存してください。',
+        'planToday',
+      );
+    }
     if (staleAutoCheck(manual, false, now.due, state)) return;
     const err = problem(now, day);
     if (err) {
@@ -268,7 +318,12 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     }
     const yr = day.slice(0, 4);
     const changes = [];
-    if (!t) changes.push(ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録');
+    if (!t)
+      changes.push(
+        ownerAtSave === SELF ? '自分の担当で登録' : ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録',
+      );
+    if (t?.state === 'self' && state === 'self' && now.plan !== t.plan && (t.plan === day || now.plan))
+      changes.push(planChange(now.plan));
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
     if (t && now.due !== t.due) {
@@ -278,10 +333,13 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         (t.due && now.due && t.due.slice(0, 4) !== now.due.slice(0, 4));
       changes.push('最終期限　' + histDate(t.due, yr, false, fy) + ' → ' + histDate(now.due, yr, false, fy));
     }
-    if (t && now.asked !== t.asked) changes.push('依頼日を' + histDate(now.asked, yr) + 'に変更');
+    if (t && now.asked !== t.asked) changes.push('登録日を' + histDate(now.asked, yr) + 'に変更');
     if (t && t.title !== now.title) changes.push('件名を「' + now.title + '」に変更');
-    if (t && (t.note !== now.note || t.kind !== now.kind)) changes.push('依頼内容を編集');
-    if ((!t && state !== 'work' && ownerAtSave) || (t && (t.state !== state || t.other !== now.other)))
+    if (t && (t.note !== now.note || t.kind !== now.kind)) changes.push('案件内容を編集');
+    if (
+      (!t && state !== 'work' && state !== 'self' && ownerAtSave) ||
+      (t && (t.state !== state || t.other !== now.other))
+    )
       changes.push((now.other ? now.other + 'の' : '') + roles[state] + 'に変更');
     if (now.check && t?.check !== now.check) changes.push('次回確認　' + histDate(now.check, yr, true));
     if (!changes.length) return closeDialog();
@@ -294,9 +352,11 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       },
       t
         ? '案件を更新しました'
-        : ownerAtSave
-          ? assignee + 'さんへの依頼を登録しました' + (now.check ? '　次回 ' + md(now.check) : '')
-          : '未割当で登録しました',
+        : ownerAtSave === SELF
+          ? '自分の担当で登録しました'
+          : ownerAtSave
+            ? assignee + 'さんへの依頼を登録しました' + (now.check ? '　次回 ' + md(now.check) : '')
+            : '未割当で登録しました',
       () => {
         if (!t) {
           if (!ownerAtSave) {
@@ -304,14 +364,17 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
             tab = 'all';
           } else if (page === 'load') staff = ownerAtSave;
           else if (page === 'list') filter = initFilters();
-          else if (page === 'home') tab = 'all';
+          else if (page === 'home') {
+            if (personalScope() && isMine(now)) tab = inHome(now) ? 'mine' : 'later';
+            else tab = 'all';
+          }
         }
       },
       now.id,
     );
   }
   dialog(
-    isEdit ? '依頼を編集' : '依頼を登録',
+    isEdit ? '案件を編集' : '案件を登録',
     body,
     cancel() + submit(isEdit ? '変更を保存' : '登録する'),
     save,
@@ -326,6 +389,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     }
     if (key === 'pickowner' || key === 'pickperson') owner = x;
     if (key === 'weight') w = +x;
+    if (key === 'planToday') planDay = activeDay();
     if (key === 'state' && x !== 'none') lastState = x;
     if (key === 'check') manual = true;
     if (key === 'auto') manual = false;
@@ -335,6 +399,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         modal.querySelector('[data-do="' + key + '"][data-id="' + x + '"]')?.focus({ preventScroll: true });
       if (key === 'pickperson') $('pickperson')?.focus({ preventScroll: true });
     }
+    if (key === 'due') refreshPlan();
     if (['due', 'check', 'auto'].includes(key)) refreshCheck(manual);
   };
   refresh();
@@ -381,26 +446,63 @@ function moveTask(id, isDetail = false) {
   const choices = sortedTeam(lm)
     .reverse()
     .filter((u) => u.id !== t.owner)
-    .map((u) => [u.id, u.name + '　' + (lm.get(u.id)?.score || 0) + ' / ' + u.cap + '点']);
-  if (!choices.length)
-    return editTask(id, '', db.team.length < 500, isDetail ? () => detail(id) : null);
+    .map((u) => [
+      u.id,
+      (u.id === SELF ? '自分で引き取る' : assigneeName(u)) +
+        '　' +
+        (lm.get(u.id)?.score || 0) +
+        ' / ' +
+        u.cap +
+        '点',
+    ]);
+  const back = isDetail ? () => detail(id) : null;
+  const addStaff = (check = null) => editTask(id, '', db.team.length < 500, back, check);
+  if (!choices.length) return addStaff();
   const body =
     headline(t) +
-    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}<div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>${t.owner ? '<p class="sub">ボールの所在・期限・次回確認日・関連日程は引き継がれます。</p>' : setupCheck(suggest(t.due, false, activeDay()))}</div>`;
+    `<div class="formgrid">${field('新しい担当者', optSel('dest', [['', '選択してください'], ...choices], ''))}
+    ${db.team.length < 500 ? btn('addForMove', '職員を追加して割り振る', 'text', 'plus') : ''}
+    <div class="forecast strip" id="forecast">担当者を選ぶと変更前後の負荷を表示します。</div>
+    <div class="sub" id="moveNote"></div>${setupCheck('')}</div>`;
+  let manual = false;
+  // 自分の作業から職員に任せるとき、または未割当から職員に依頼するときだけ日付を提案。
+  const newCheck = (dest) => !!dest && dest !== SELF && ['none', 'self'].includes(t.state);
+  function refresh() {
+    const dest = val('dest');
+    $('forecast').innerHTML = dest
+      ? forecast(t.owner, dest, t.w, t.w)
+      : '担当者を選ぶと変更前後の負荷を表示します。';
+    const state = assignedState(dest, t.state);
+    $('moveNote').textContent = !dest
+      ? ''
+      : state === 'self'
+        ? '自分の作業として今日の対応に追加します。次回確認日は不要です。'
+        : state === 'wait'
+          ? '回答待ちの相手先と次回確認日を引き継ぎます。'
+          : newCheck(dest)
+            ? '職員に進捗を聞く日を決めます。'
+            : 'ボールの所在と次回確認日を引き継ぎます。';
+    refreshCheck(manual, false, t.due, newCheck(dest) ? 'work' : 'none');
+  }
   dialog(
-    t.owner ? '担当を変更' : '担当を割り振る',
+    isMine(t) ? '職員に任せる' : t.owner ? '担当を変更' : '担当を割り振る',
     body,
     cancel() + submit(t.owner ? '変更する' : '割り振る'),
     () => {
       const dest = val('dest');
-      if (!person(dest)) return error('新しい担当者を選んでください。', 'dest');
-      const now = { ...t, owner: dest };
-      if (!t.owner) {
-        if (staleAutoCheck(manual, false, t.due, 'work')) return;
-        now.state = 'work';
-        now.check = val('check');
-      }
+      const target = person(dest);
+      if (!target || target.archived || dest === t.owner)
+        return error('新しい担当者を選んでください。', 'dest');
+      if (newCheck(dest) && staleAutoCheck(manual, false, t.due, 'work')) return;
       const day = activeDay();
+      const state = assignedState(dest, t.state);
+      const now = {
+        ...t,
+        owner: dest,
+        state,
+        check: newCheck(dest) ? val('check') : needs(state) ? t.check : '',
+        plan: state === 'self' ? day : '',
+      };
       const err = problem(now, day);
       if (err) return error(err, 'check');
       const text =
@@ -408,52 +510,54 @@ function moveTask(id, isDetail = false) {
         nameOf(t.owner) +
         ' → ' +
         nameOf(dest) +
-        (t.owner ? '' : '　次回確認 ' + histDate(now.check, day.slice(0, 4), true));
+        (state === t.state ? '' : '　／　' + roles[state]) +
+        (newCheck(dest) ? '　次回確認 ' + histDate(now.check, day.slice(0, 4), true) : '');
       commit(
         () => {
           Object.assign(task(id), now, { history: [...t.history, { date: day, text, memo: '' }] });
         },
-        nameOf(dest) + 'さんに割り振りました',
+        dest === SELF ? '自分の担当に変更しました' : nameOf(dest) + 'さんに割り振りました',
+        null,
+        id,
       );
     },
-    { back: isDetail ? () => detail(id) : null, focus: 'dest' },
+    { back, focus: 'dest' },
   );
-  let manual = false;
-  changeFn = (k, x) => {
-    if (k === 'dest')
-      $('forecast').innerHTML = x
-        ? forecast(t.owner, x, t.w, t.w)
-        : '担当者を選ぶと変更前後の負荷を表示します。';
-    if (k === 'check' || k === 'auto') {
-      manual = k === 'check';
-      refreshCheck(manual, false, t.due, 'work');
-    }
+  changeFn = (k) => {
+    if (k === 'addForMove') return addStaff(manual ? val('check') : null);
+    if (k === 'check' || k === 'auto') manual = k === 'check';
+    if (['dest', 'check', 'auto'].includes(k)) refresh();
   };
-  if (!t.owner) refreshCheck(false, false, t.due, 'work');
+  refresh();
 }
 function logTask(id, isDetail = false) {
   const t = task(id);
   if (!t || t.state === 'done' || t.state === 'none') return;
-  const me = t.state === 'me',
+  const own = isMine(t),
+    me = t.state === 'me',
     ext = t.state === 'wait';
   let s = me ? 'done' : t.state,
     manual = false;
-  const choices = [
-    ['work', me ? '担当者に戻す' : '担当者が作業', 'user'],
-    ['me', me ? '確認を続ける' : '自分が確認', 'list'],
-    ['wait', '回答待ち', 'chat'],
-    ['done', '完了にする', 'verify'],
-  ];
+  const choices = own
+    ? [
+        ['self', ext ? '自分の作業に戻す' : '作業を続ける', 'edit'],
+        ['wait', '回答待ち', 'chat'],
+        ['done', '完了にする', 'verify'],
+      ]
+    : [
+        ['work', me ? '担当者に戻す' : '担当者が作業', 'user'],
+        ['me', me ? '確認を続ける' : '自分が確認', 'list'],
+        ['wait', '回答待ち', 'chat'],
+        ['done', '完了にする', 'verify'],
+      ];
   const body =
     headline(t) +
     `<div class="formgrid">${t.note ? '<p class="sub break">' + esc(t.note) + '</p>' : ''}<div class="group"><div class="label">次に動く人・状態</div>
       <div id="states" class="choice"></div></div>
-      <div id="otherArea">${field('回答を待つ相手先', input('other', t.other, '例　財政課', 60), '必須')}</div>${setupCheck('', true)}${field(me ? '確認結果・申し送り' : '声かけ・進捗メモ', area('memo', '', me ? '例　内容を確認。数値の出典を追記してもらう。' : '例　残り2課の回答を待っている。明日もう一度確認する。', 500), '任意')}<div class="sub" id="loghint"></div></div>`;
+      <div id="otherArea">${field('回答を待つ相手先', input('other', t.other, '例　財政課', 60), '必須')}</div>${setupCheck('', true)}${field(own ? '進捗メモ' : me ? '確認結果・申し送り' : '声かけ・進捗メモ', area('memo', '', own ? '例　説明資料の原案を作成。次は数値を確認する。' : me ? '例　内容を確認。数値の出典を追記してもらう。' : '例　残り2課の回答を待っている。明日もう一度確認する。', 500), '任意')}<div class="sub" id="loghint"></div></div>`;
   function refresh() {
     $('states').innerHTML = choices
-      .map(([k, l, ic]) =>
-        btn('newstate', l, k === s ? 'on' : '', ic, k, 'aria-pressed="' + (k === s) + '"'),
-      )
+      .map(([k, l, ic]) => btn('newstate', l, k === s ? 'on' : '', ic, k, 'aria-pressed="' + (k === s) + '"'))
       .join('');
     $('otherArea').hidden = s !== 'wait';
     refreshCheck(manual, true, t.due, s);
@@ -464,7 +568,7 @@ function logTask(id, isDetail = false) {
     modal.querySelector('[type=submit]').textContent = s === 'done' ? '記録して完了' : '記録する';
   }
   dialog(
-    me ? '確認結果を記録' : ext ? '回答状況を記録' : '声かけを記録',
+    me ? '確認結果を記録' : ext ? '回答状況を記録' : own ? '自分の進捗を記録' : '声かけを記録',
     body,
     cancel() + submit('記録する'),
     () => {
@@ -473,6 +577,7 @@ function logTask(id, isDetail = false) {
       const next = {
         ...t,
         state: s,
+        plan: s === 'self' ? (ext ? day : t.plan) : '',
         other: s === 'wait' ? val('other') : '',
         check: needs(s) ? val('check') : '',
         closed: s === 'done' ? day : '',
@@ -481,7 +586,7 @@ function logTask(id, isDetail = false) {
       if (err) return error(err, s === 'wait' && !next.other ? 'other' : 'check');
       const memo = val('memo'),
         desc =
-          (me ? '確認結果' : ext ? '回答状況を確認' : '声かけを記録') +
+          (me ? '確認結果' : ext ? '回答状況を確認' : own ? '進捗を記録' : '声かけを記録') +
           '　／　' +
           (next.other ? next.other + 'の' : '') +
           roles[s] +
@@ -494,7 +599,9 @@ function logTask(id, isDetail = false) {
           ? '記録して案件を完了しました'
           : next.check
             ? '記録しました。次回確認は' + shortDate(next.check) + 'です'
-            : '自分の確認待ちにしました',
+            : s === 'self'
+              ? '自分の作業を記録しました'
+              : '自分の確認待ちにしました',
       );
     },
     { back: isDetail ? () => detail(id) : null },
@@ -544,15 +651,18 @@ function reopen(id) {
     () => {
       const t = task(id);
       t.closed = '';
-      t.state = 'work';
-      t.check = suggest(t.due, true);
+      t.state = assignedState(t.owner, 'work');
+      t.plan = isMine(t) ? db.day : '';
+      t.check = isMine(t) ? '' : suggest(t.due, true);
       t.history.push({
         date: db.day,
-        text: '案件を再開　／　次回 ' + histDate(t.check, db.day.slice(0, 4), true),
+        text: isMine(t)
+          ? '自分の作業を再開'
+          : '案件を再開　／　次回 ' + histDate(t.check, db.day.slice(0, 4), true),
         memo: '',
       });
     },
-    '担当者作業中に戻しました',
+    isMine(t) ? '自分の作業を再開しました' : '担当者作業中に戻しました',
     () => {
       if (page === 'list') filter = initFilters();
     },
@@ -647,7 +757,7 @@ function dayDialog() {
       if (!validDate(d) || d > '2199-12-20')
         return error('基準日は1900年1月1日から2199年12月20日の範囲で入力してください。', 'simday');
       const min = db.tasks.reduce(
-        (n, t) => [n, t.asked, t.closed, t.due && t.check > t.due ? t.check : ''].sort().at(-1),
+        (n, t) => [n, t.asked, t.closed, t.plan, t.due && t.check > t.due ? t.check : ''].sort().at(-1),
         '1900-01-01',
       );
       if (d < min)
