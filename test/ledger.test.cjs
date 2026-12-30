@@ -1435,3 +1435,68 @@ test('自分の作業・回答待ち・職員への依頼・未割当を編集�
   assert.ok(x.find('.actionrow [data-id=t1]'));
   assert.equal(x.find('.metric.ask .num').textContent, '3');
 });
+
+test('職員を追加して任せる場合も手動の確認日と双方の負荷を維持する', async (t) => {
+  const x = await start(t);
+  x.click('sample');
+  x.click('detail', 't19');
+  x.click('move');
+  x.fill('dest', 'u1');
+  x.fill('check', '2026-06-16');
+  x.click('addForMove');
+  x.fill('inlineName', '新任職員');
+  x.click('weight', '3');
+  assert.equal(x.byId('check').value, '2026-06-16');
+  assert.equal(x.byId('autoCheck').textContent, '手動指定');
+  assert.match(x.byId('forecast').textContent, /自分3点 → 1点/);
+  assert.match(x.byId('forecast').textContent, /新しい職員0点 → 3点/);
+  await x.submit();
+  x.click('metric', 'ask');
+  x.click('detail', 't19');
+  assert.match(x.byId('dialog').textContent, /新任職員/);
+});
+
+test('今日やるの操作履歴と期限変更後の選択を保存し、取消では履歴も戻す', async (t) => {
+  const x = await start(t);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '作業予定の確認');
+  x.byId('planToday').click();
+  await x.submit();
+  x.click('plan');
+  await x.idle();
+  x.click('tab', 'mine');
+  for (const due of ['due:0', 'due:7']) {
+    x.click('detail');
+    x.click('edit');
+    x.click('chooseDate', due);
+    await x.submit();
+  }
+  const data = await x.download();
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.equal(data.tasks[0].history.filter((h) => h.text === '今日の作業に追加').length, 1);
+  x.click('detail');
+  x.click('plan');
+  await x.idle();
+  x.click('undo');
+  await x.idle();
+  assert.deepEqual(await x.download(), data);
+  x.click('detail');
+  x.click('plan');
+  await x.idle();
+  assert.equal((await x.download()).tasks[0].history.at(-1).text, '今日の作業から外す');
+});
+
+test('名簿に自分と自分（職員）が併存しても、担当候補が区別できる', async (t) => {
+  const x = await start(t);
+  x.click('startStaff');
+  x.fill('memberName0', '自分');
+  x.click('addmember');
+  x.fill('memberName1', '自分（職員）');
+  await x.submit();
+  x.click('nav', 'list');
+  const labels = [...x.byId('fowner').options].map((o) => o.text);
+  assert.equal(new Set(labels).size, labels.length);
+  assert.ok(labels.includes('自分') && labels.includes('自分（職員）') && labels.includes('自分（職員2）'));
+  assert.deepEqual((await x.download()).team.map((u) => u.name), ['自分', '自分（職員）']);
+});

@@ -184,7 +184,7 @@ $('importFile').addEventListener('change', async (e) => {
   const note = source.querySelector('small');
   if (note) note.textContent = (file.name ? file.name + ' を' : '') + '読み込み中…';
   try {
-    if (file.size > LIMIT) throw Error('24MB以下のファイルを選んでください。');
+    if (file.size > LIMIT) throw Error('25 MiB以下のファイルを選んでください。');
     const candidate = parseLedger(await file.text());
     if (seq !== importSeq) return;
     if (!modal.open || busy || demo) {

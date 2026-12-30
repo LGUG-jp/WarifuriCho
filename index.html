@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-uNFUNCSpWrZ9pzdlJ+Dt8VRMzO0UoB5Ek9ya7zyRklE='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-IIX+R2QlMhtPCVHiOULfKTwT8j5FZRtj/yvGYWMhMPg='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -1029,7 +1029,19 @@ main {
 .casebtn .avatar {
   --av: 28px;
 }
+.case-owner {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.case-owner .load-name {
+  max-width: 100%;
+}
+.case-owner .load-name .cut {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .casebtn .when {
+  margin-left: auto;
   min-width: 0;
 }
 .stafflayout {
@@ -3190,7 +3202,11 @@ const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase
 // 旧版で「自分」を職員名にしていても、元の表示名や担当IDは書き換えない。
 function assigneeName(u) {
   if (!u) return '未割当';
-  return u.id !== SELF && normalizeName(u.name) === '自分' ? '自分（職員）' : u.name;
+  if (u.id === SELF || normalizeName(u.name) !== '自分') return u.name;
+  const names = new Set(db.team.map((member) => normalizeName(member.name)));
+  let label = '自分（職員）';
+  for (let i = 2; names.has(normalizeName(label)); i++) label = '自分（職員' + i + '）';
+  return label;
 }
 function portrait(u) {
   if (!u) return face(-1);
@@ -3255,7 +3271,9 @@ function problem(t, base) {
   return '';
 }
 // ファイル復元時と保存前に同一の整合性ルールを適用する。
-const LIMIT = 24 * 1024 * 1024;
+// 旧形式の上限に、変換で増える選択日（最大1万件）と目安点の分の余裕を確保する。
+const LEGACY_LIMIT = 24 * 1024 * 1024;
+const LIMIT = 25 * 1024 * 1024;
 function validated(o) {
   const arr = (a, max) => Array.isArray(a) && a.length <= max;
   const str = (s, n, req = false) =>
@@ -3367,6 +3385,8 @@ function parseLedger(text, day = today()) {
   } catch {
     throw Error('JSONファイルの形式が正しくありません。');
   }
+  if ((input?.v === 1 || input?.v === 2) && new Blob([text]).size > LEGACY_LIMIT)
+    throw Error('旧形式のファイルは24 MiB以下にしてください。');
   // モックの形式1には所属・表示名と在籍状態がない。
   if (input?.v === 1 && Array.isArray(input.team)) {
     input = {
@@ -3717,7 +3737,7 @@ async function commit(cb, message, after = null, viewId = '', undo = false) {
     if (!demo) db.day = day;
     validated(db);
     if (new Blob([JSON.stringify(db)]).size > LIMIT)
-      throw Error('台帳が24MBを超えます。現在の台帳をバックアップしてください。');
+      throw Error('台帳が25 MiBを超えます。現在の台帳をバックアップしてください。');
     if (!demo) revision = await saveRecord(connection, ledgerKey, db, revision);
   } catch (e) {
     db = old;
@@ -4108,7 +4128,7 @@ function cases() {
       `<div class="lanes${lanes.length >= 4 ? ' many' : ''}" style="--n:${lanes.length}">${lanes
         .map((k) => {
           const ls = list.filter((t) => t.state === k);
-          return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between">${who(t.owner, tm)}${when(t)}</span>${t.state === 'self' && t.plan === db.day ? tag('今日やる', 'purple') : ''}${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
+          return `<div class="lane ${k}"><h3>${roles[k]}<span class="count num">${ls.length}</span></h3>${ls.map((t) => `<button class="casebtn" ${cmd('detail', t.id)}><span class="between">${tag(t.kind, 'gray')}<small>${weights[t.w]}・${t.w}点</small></span><span class="rowtitle">${esc(t.title)}</span><span class="between case-owner">${who(t.owner, tm)}${when(t)}</span>${t.state === 'self' && t.plan === db.day ? tag('今日やる', 'purple') : ''}${t.check ? `<span class="mark">${t.other ? esc(t.other) + '　' : ''}次回確認 ${shortDate(t.check)}</span>` : ''}</button>`).join('') || empty('案件なし', '', 'list')}</div>`;
         })
         .join('')}</div>`;
     return;
@@ -4305,6 +4325,7 @@ const val = (id) => $(id)?.value.trim() || '';
 const headline = (t) => `<div class="titlecard"><h3 class="break">${esc(t.title)}</h3>
       <div class="flex wrap sub">${stateTag(t)}<span class="break">${t.owner ? esc(nameOf(t.owner)) : ''}${t.other ? ' ・ ' + esc(t.other) : ''}</span><span>期限　${shortDate(t.due)}</span></div></div>`;
 // 「今日やる」は主担当が自分の作業だけ。最終期限を迎えた案件は外せない。
+const planChange = (selected) => selected ? '今日の作業に追加' : '今日の作業から外す';
 function togglePlan(id) {
   const t = task(id);
   if (t?.state !== 'self') return;
@@ -4317,7 +4338,11 @@ function togglePlan(id) {
   if (dueNow(t)) return;
   const selected = t.plan !== db.day;
   commit(
-    () => (task(id).plan = selected ? db.day : ''),
+    () => {
+      const current = task(id);
+      current.plan = selected ? db.day : '';
+      current.history.push({ date: db.day, text: planChange(selected), memo: '' });
+    },
     selected ? '今日の作業に追加しました' : '今日の作業から外しました',
     null,
     id,
@@ -4369,15 +4394,15 @@ function detail(id) {
   );
   modal.dataset.task = id;
 }
-function forecast(oldId, id, oldW, w) {
+function forecast(oldId, id, oldW, w, candidate = null) {
   const rows = [...new Set([oldId, id].filter(Boolean))];
   if (!rows.length) return '後で担当者を決められます。未割当の間はホームに表示します。';
   return rows
     .map((k) => {
-      const who = person(k),
+      const who = candidate?.id === k ? candidate : person(k),
         n = score(k),
         future = n + (id === k ? w : 0) - (oldId === k ? oldW : 0);
-      return `<div class="between"><span class="cut">${esc(assigneeName(who))}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
+      return `<div class="between"><span class="cut">${esc(who === candidate ? '新しい職員' : assigneeName(who))}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
     })
     .join('');
 }
@@ -4400,13 +4425,13 @@ function dateBar(which, cur, follow = false) {
 function setupCheck(cur, asLog = false) {
   return `<div id="checkArea" class="group"><div class="label">次回確認日 <small id="autoCheck"></small></div>${asLog ? dateBar('check', cur, true) : date('check', cur, 'aria-label="次回確認日"')}<div class="datehints" id="hint"></div></div>`;
 }
-function editTask(id = '', prefill = '', adding = false, back = undefined) {
+function editTask(id = '', prefill = '', adding = false, back = undefined, manualCheck = null) {
   const t = task(id),
     isEdit = !!t;
   if (t?.state === 'done') return;
   let owner = t ? t.owner : prefill,
     w = t?.w || 2,
-    manual = !!t?.check,
+    manual = manualCheck !== null || !!t?.check,
     planDay = activeDay(),
     lastState = t?.state || 'work';
   const lm = loadIndex();
@@ -4428,7 +4453,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
  <div class="group"><div class="label">担当者${db.team.length < 500 ? btn('inlineMember', '職員を追加', 'text', 'plus') : '<small>現在の負荷</small>'}</div><div id="pickers"></div>
  <div id="inlineField" hidden>${field('新しい職員の表示名', input('inlineName', '', '例　田中 葵', 24), '案件と一緒に登録')}</div><div class="forecast strip" id="forecast"></div></div>
  <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
- <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}
+ <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(manualCheck ?? t?.check ?? '')}
  <div class="group" id="planArea" hidden><div class="label">作業の予定</div>
  <label class="planbox"><input type="checkbox" id="planToday" ${t?.state !== 'self' || t.plan === planDay ? 'checked' : ''}>今日やる</label>
  <div class="datehints" id="planHint"></div></div></div>
@@ -4487,9 +4512,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     $('planArea').hidden = val('state') !== 'self';
     refreshPlan();
     $('otherArea').hidden = val('state') !== 'wait';
-    $('forecast').innerHTML = adding
-      ? '新しい職員の負荷は ' + w + ' / 10点になります。'
-      : forecast(t?.owner, owner, t?.w || 0, w);
+    $('forecast').innerHTML = forecast(t?.owner, dest, t?.w || 0, w, adding ? candidate : null);
     refreshCheck(manual);
   }
   function save() {
@@ -4514,7 +4537,9 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         asked: val('asked'),
         due: val('due'),
         check: needs(state) ? val('check') : '',
-        plan: state === 'self' && $('planToday').checked && !dueNow({ due: val('due') }, day) ? day : '',
+        // 期限による自動表示中も、当日すでに選んだ「今日やる」は維持する。
+        plan: state === 'self' && $('planToday').checked &&
+          (!dueNow({ due: val('due') }, day) || t?.plan === day) ? day : '',
         other: state === 'wait' ? val('other') : '',
         kind: val('kind'),
         note: val('note'),
@@ -4559,7 +4584,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       now.plan !== t.plan &&
       (t.plan === day || now.plan)
     )
-      changes.push(now.plan ? '今日の作業に追加' : '今日の作業から外す');
+      changes.push(planChange(now.plan));
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
     if (t && now.due !== t.due) {
@@ -4692,7 +4717,7 @@ function moveTask(id, isDetail = false) {
         '点',
     ]);
   const back = isDetail ? () => detail(id) : null;
-  const addStaff = () => editTask(id, '', db.team.length < 500, back);
+  const addStaff = (check = null) => editTask(id, '', db.team.length < 500, back, check);
   if (!choices.length) return addStaff();
   const body =
     headline(t) +
@@ -4760,7 +4785,7 @@ function moveTask(id, isDetail = false) {
     { back, focus: 'dest' },
   );
   changeFn = (k) => {
-    if (k === 'addForMove') return addStaff();
+    if (k === 'addForMove') return addStaff(manual ? val('check') : null);
     if (k === 'check' || k === 'auto') manual = k === 'check';
     if (['dest', 'check', 'auto'].includes(k)) refresh();
   };
@@ -5333,7 +5358,7 @@ $('importFile').addEventListener('change', async (e) => {
   const note = source.querySelector('small');
   if (note) note.textContent = (file.name ? file.name + ' を' : '') + '読み込み中…';
   try {
-    if (file.size > LIMIT) throw Error('24MB以下のファイルを選んでください。');
+    if (file.size > LIMIT) throw Error('25 MiB以下のファイルを選んでください。');
     const candidate = parseLedger(await file.text());
     if (seq !== importSeq) return;
     if (!modal.open || busy || demo) {

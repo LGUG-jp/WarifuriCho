@@ -62,6 +62,7 @@ const val = (id) => $(id)?.value.trim() || '';
 const headline = (t) => `<div class="titlecard"><h3 class="break">${esc(t.title)}</h3>
       <div class="flex wrap sub">${stateTag(t)}<span class="break">${t.owner ? esc(nameOf(t.owner)) : ''}${t.other ? ' ・ ' + esc(t.other) : ''}</span><span>期限　${shortDate(t.due)}</span></div></div>`;
 // 「今日やる」は主担当が自分の作業だけ。最終期限を迎えた案件は外せない。
+const planChange = (selected) => selected ? '今日の作業に追加' : '今日の作業から外す';
 function togglePlan(id) {
   const t = task(id);
   if (t?.state !== 'self') return;
@@ -74,7 +75,11 @@ function togglePlan(id) {
   if (dueNow(t)) return;
   const selected = t.plan !== db.day;
   commit(
-    () => (task(id).plan = selected ? db.day : ''),
+    () => {
+      const current = task(id);
+      current.plan = selected ? db.day : '';
+      current.history.push({ date: db.day, text: planChange(selected), memo: '' });
+    },
     selected ? '今日の作業に追加しました' : '今日の作業から外しました',
     null,
     id,
@@ -126,15 +131,15 @@ function detail(id) {
   );
   modal.dataset.task = id;
 }
-function forecast(oldId, id, oldW, w) {
+function forecast(oldId, id, oldW, w, candidate = null) {
   const rows = [...new Set([oldId, id].filter(Boolean))];
   if (!rows.length) return '後で担当者を決められます。未割当の間はホームに表示します。';
   return rows
     .map((k) => {
-      const who = person(k),
+      const who = candidate?.id === k ? candidate : person(k),
         n = score(k),
         future = n + (id === k ? w : 0) - (oldId === k ? oldW : 0);
-      return `<div class="between"><span class="cut">${esc(assigneeName(who))}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
+      return `<div class="between"><span class="cut">${esc(who === candidate ? '新しい職員' : assigneeName(who))}</span><span class="flex"><span class="num">${n}点 → ${future}点</span>${loadTag(future, who.cap)}</span></div>`;
     })
     .join('');
 }
@@ -157,13 +162,13 @@ function dateBar(which, cur, follow = false) {
 function setupCheck(cur, asLog = false) {
   return `<div id="checkArea" class="group"><div class="label">次回確認日 <small id="autoCheck"></small></div>${asLog ? dateBar('check', cur, true) : date('check', cur, 'aria-label="次回確認日"')}<div class="datehints" id="hint"></div></div>`;
 }
-function editTask(id = '', prefill = '', adding = false, back = undefined) {
+function editTask(id = '', prefill = '', adding = false, back = undefined, manualCheck = null) {
   const t = task(id),
     isEdit = !!t;
   if (t?.state === 'done') return;
   let owner = t ? t.owner : prefill,
     w = t?.w || 2,
-    manual = !!t?.check,
+    manual = manualCheck !== null || !!t?.check,
     planDay = activeDay(),
     lastState = t?.state || 'work';
   const lm = loadIndex();
@@ -185,7 +190,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
  <div class="group"><div class="label">担当者${db.team.length < 500 ? btn('inlineMember', '職員を追加', 'text', 'plus') : '<small>現在の負荷</small>'}</div><div id="pickers"></div>
  <div id="inlineField" hidden>${field('新しい職員の表示名', input('inlineName', '', '例　田中 葵', 24), '案件と一緒に登録')}</div><div class="forecast strip" id="forecast"></div></div>
  <div class="group"><div class="label">最終期限<small>未定でも登録できます</small></div>${dateBar('due', t?.due || '')}</div>
- <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(t?.check || '')}
+ <div class="fields datefields"><div class="group"><div class="label">重さ</div><div id="weightpick"></div></div>${setupCheck(manualCheck ?? t?.check ?? '')}
  <div class="group" id="planArea" hidden><div class="label">作業の予定</div>
  <label class="planbox"><input type="checkbox" id="planToday" ${t?.state !== 'self' || t.plan === planDay ? 'checked' : ''}>今日やる</label>
  <div class="datehints" id="planHint"></div></div></div>
@@ -244,9 +249,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
     $('planArea').hidden = val('state') !== 'self';
     refreshPlan();
     $('otherArea').hidden = val('state') !== 'wait';
-    $('forecast').innerHTML = adding
-      ? '新しい職員の負荷は ' + w + ' / 10点になります。'
-      : forecast(t?.owner, owner, t?.w || 0, w);
+    $('forecast').innerHTML = forecast(t?.owner, dest, t?.w || 0, w, adding ? candidate : null);
     refreshCheck(manual);
   }
   function save() {
@@ -271,7 +274,9 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
         asked: val('asked'),
         due: val('due'),
         check: needs(state) ? val('check') : '',
-        plan: state === 'self' && $('planToday').checked && !dueNow({ due: val('due') }, day) ? day : '',
+        // 期限による自動表示中も、当日すでに選んだ「今日やる」は維持する。
+        plan: state === 'self' && $('planToday').checked &&
+          (!dueNow({ due: val('due') }, day) || t?.plan === day) ? day : '',
         other: state === 'wait' ? val('other') : '',
         kind: val('kind'),
         note: val('note'),
@@ -316,7 +321,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined) {
       now.plan !== t.plan &&
       (t.plan === day || now.plan)
     )
-      changes.push(now.plan ? '今日の作業に追加' : '今日の作業から外す');
+      changes.push(planChange(now.plan));
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
     if (t && now.due !== t.due) {
@@ -449,7 +454,7 @@ function moveTask(id, isDetail = false) {
         '点',
     ]);
   const back = isDetail ? () => detail(id) : null;
-  const addStaff = () => editTask(id, '', db.team.length < 500, back);
+  const addStaff = (check = null) => editTask(id, '', db.team.length < 500, back, check);
   if (!choices.length) return addStaff();
   const body =
     headline(t) +
@@ -517,7 +522,7 @@ function moveTask(id, isDetail = false) {
     { back, focus: 'dest' },
   );
   changeFn = (k) => {
-    if (k === 'addForMove') return addStaff();
+    if (k === 'addForMove') return addStaff(manual ? val('check') : null);
     if (k === 'check' || k === 'auto') manual = k === 'check';
     if (['dest', 'check', 'auto'].includes(k)) refresh();
   };

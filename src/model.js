@@ -80,7 +80,11 @@ const normalizeName = (s) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase
 // 旧版で「自分」を職員名にしていても、元の表示名や担当IDは書き換えない。
 function assigneeName(u) {
   if (!u) return '未割当';
-  return u.id !== SELF && normalizeName(u.name) === '自分' ? '自分（職員）' : u.name;
+  if (u.id === SELF || normalizeName(u.name) !== '自分') return u.name;
+  const names = new Set(db.team.map((member) => normalizeName(member.name)));
+  let label = '自分（職員）';
+  for (let i = 2; names.has(normalizeName(label)); i++) label = '自分（職員' + i + '）';
+  return label;
 }
 function portrait(u) {
   if (!u) return face(-1);
@@ -145,7 +149,9 @@ function problem(t, base) {
   return '';
 }
 // ファイル復元時と保存前に同一の整合性ルールを適用する。
-const LIMIT = 24 * 1024 * 1024;
+// 旧形式の上限に、変換で増える選択日（最大1万件）と目安点の分の余裕を確保する。
+const LEGACY_LIMIT = 24 * 1024 * 1024;
+const LIMIT = 25 * 1024 * 1024;
 function validated(o) {
   const arr = (a, max) => Array.isArray(a) && a.length <= max;
   const str = (s, n, req = false) =>
@@ -257,6 +263,8 @@ function parseLedger(text, day = today()) {
   } catch {
     throw Error('JSONファイルの形式が正しくありません。');
   }
+  if ((input?.v === 1 || input?.v === 2) && new Blob([text]).size > LEGACY_LIMIT)
+    throw Error('旧形式のファイルは24 MiB以下にしてください。');
   // モックの形式1には所属・表示名と在籍状態がない。
   if (input?.v === 1 && Array.isArray(input.team)) {
     input = {

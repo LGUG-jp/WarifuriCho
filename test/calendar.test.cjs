@@ -38,3 +38,13 @@ test('目安の8割と10割で負荷区分を切り替える', () => {
   assert.equal(rank(4, 5), 'near');
   assert.equal(rank(12, 5), 'high');
 });
+
+test('形式2の上限に達しても全案件の選択日と目安点を追加できる', () => {
+  const { upgradeLedger, LIMIT, LEGACY_LIMIT } = runInNewContext(
+    source + '\n;({upgradeLedger,LIMIT,LEGACY_LIMIT})',
+  );
+  const old = { v: 2, profile: { office: '', label: '' }, tasks: Array.from({ length: 10000 }, () => ({ id: 'a' })) };
+  const bytes = (data) => Buffer.byteLength(JSON.stringify(data));
+  assert.equal(LEGACY_LIMIT, 24 * 1024 * 1024);
+  assert.ok(LEGACY_LIMIT + bytes(upgradeLedger(old)) - bytes(old) <= LIMIT);
+});

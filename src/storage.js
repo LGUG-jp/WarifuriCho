@@ -122,7 +122,7 @@ async function commit(cb, message, after = null, viewId = '', undo = false) {
     if (!demo) db.day = day;
     validated(db);
     if (new Blob([JSON.stringify(db)]).size > LIMIT)
-      throw Error('台帳が24MBを超えます。現在の台帳をバックアップしてください。');
+      throw Error('台帳が25 MiBを超えます。現在の台帳をバックアップしてください。');
     if (!demo) revision = await saveRecord(connection, ledgerKey, db, revision);
   } catch (e) {
     db = old;
