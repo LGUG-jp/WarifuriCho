@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-oXIcELPrp4EdkNsVqak6I3w0diya2mSK3kyktmus4JU='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xDPh03HCucM4hGHe2iV4PWUCPEp0NLt/6TXQ6LusyWo='; img-src data:; font-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>わりふり帳｜業務の割り振り・進捗確認</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='1' y='10' width='27' height='27' rx='9' fill='%2342CEBD'/%3E%3Crect x='9' y='2' width='29' height='29' rx='9' fill='%23265DE2'/%3E%3Cpath d='m16 16 5 5 10-10' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -4553,9 +4553,8 @@ function editTask(id = '', prefill = '', adding = false, back = undefined, manua
         asked: val('asked'),
         due: val('due'),
         check: needs(state) ? val('check') : '',
-        // 期限による自動表示中も、当日すでに選んだ「今日やる」は維持する。
-        plan: state === 'self' && $('planToday').checked &&
-          (!dueNow({ due: val('due') }, day) || t?.plan === day) ? day : '',
+        // 期限による自動表示とは独立して、フォーム上の「今日やる」の選択をそのまま保存する。
+        plan: state === 'self' && $('planToday').checked ? day : '',
         other: state === 'wait' ? val('other') : '',
         kind: val('kind'),
         note: val('note'),
@@ -4593,13 +4592,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined, manua
       changes.push(
         ownerAtSave === SELF ? '自分の担当で登録' : ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録',
       );
-    if (
-      t?.state === 'self' &&
-      state === 'self' &&
-      !dueNow(now, day) &&
-      now.plan !== t.plan &&
-      (t.plan === day || now.plan)
-    )
+    if (t?.state === 'self' && state === 'self' && now.plan !== t.plan && (t.plan === day || now.plan))
       changes.push(planChange(now.plan));
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);

@@ -1536,3 +1536,55 @@ test('詳細表示中に日付が変わって今日やるを押しても、閉�
   assert.equal(x.doc.activeElement?.dataset?.do, 'detail');
   assert.equal(x.doc.activeElement?.dataset?.id, id);
 });
+
+test('編集フォームで「今日やる」の選択・解除と期限当日への変更を同時に保存しても選択と履歴を保持する', async (t) => {
+  const x = await start(t);
+  x.click('scope', 'mine');
+  x.click('new');
+  x.fill('title', '同時変更の確認');
+  x.click('chooseDate', 'due:7');
+  x.byId('planToday').click();
+  await x.submit();
+
+  // 正方向: 未選択 → 同じフォームで「今日やる」選択 + 期限を当日に変更 → その後期限を7日後へ戻す
+  x.click('tab', 'later');
+  x.click('detail');
+  x.click('edit');
+  x.byId('planToday').click();
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  let data = await x.download();
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.match(data.tasks[0].history.at(-1).text, /今日の作業に追加/);
+  assert.match(data.tasks[0].history.at(-1).text, /最終期限/);
+
+  x.click('tab', 'mine');
+  x.click('detail');
+  x.click('edit');
+  x.click('chooseDate', 'due:7');
+  await x.submit();
+  data = await x.download();
+  assert.equal(data.tasks[0].plan, data.day);
+  assert.ok(x.find('.actionrow'));
+
+  // 逆方向: 選択済み → 同じフォームで「今日やる」解除 + 期限を当日に変更 → その後期限を7日後へ戻す
+  x.click('detail');
+  x.click('edit');
+  x.byId('planToday').click();
+  x.click('chooseDate', 'due:0');
+  await x.submit();
+  data = await x.download();
+  assert.equal(data.tasks[0].plan, '');
+  assert.match(data.tasks[0].history.at(-1).text, /今日の作業から外す/);
+  assert.match(data.tasks[0].history.at(-1).text, /最終期限/);
+
+  x.click('detail');
+  x.click('edit');
+  x.click('chooseDate', 'due:7');
+  await x.submit();
+  data = await x.download();
+  assert.equal(data.tasks[0].plan, '');
+  assert.equal(x.find('.actionrow'), null);
+  x.click('tab', 'later');
+  assert.ok(x.find('.actionrow'));
+});

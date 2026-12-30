@@ -283,9 +283,8 @@ function editTask(id = '', prefill = '', adding = false, back = undefined, manua
         asked: val('asked'),
         due: val('due'),
         check: needs(state) ? val('check') : '',
-        // 期限による自動表示中も、当日すでに選んだ「今日やる」は維持する。
-        plan: state === 'self' && $('planToday').checked &&
-          (!dueNow({ due: val('due') }, day) || t?.plan === day) ? day : '',
+        // 期限による自動表示とは独立して、フォーム上の「今日やる」の選択をそのまま保存する。
+        plan: state === 'self' && $('planToday').checked ? day : '',
         other: state === 'wait' ? val('other') : '',
         kind: val('kind'),
         note: val('note'),
@@ -323,13 +322,7 @@ function editTask(id = '', prefill = '', adding = false, back = undefined, manua
       changes.push(
         ownerAtSave === SELF ? '自分の担当で登録' : ownerAtSave ? assignee + 'さんに依頼' : '未割当で登録',
       );
-    if (
-      t?.state === 'self' &&
-      state === 'self' &&
-      !dueNow(now, day) &&
-      now.plan !== t.plan &&
-      (t.plan === day || now.plan)
-    )
+    if (t?.state === 'self' && state === 'self' && now.plan !== t.plan && (t.plan === day || now.plan))
       changes.push(planChange(now.plan));
     if (t && t.owner !== ownerAtSave) changes.push('担当変更　' + nameOf(t.owner) + ' → ' + assignee);
     if (t && t.w !== w) changes.push('重さ　' + weights[t.w] + ' → ' + weights[w]);
